@@ -1,0 +1,10 @@
+# No subir a Vercel lo que no se usa en producción
+.venv
+venv
+data
+notebooks
+tests
+modelos_entrenados
+scripts
+sql
+docker-compose.yml
