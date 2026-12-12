@@ -206,6 +206,46 @@ Las referencias excluyen las compras de Cali de los años de estudio (sin autoco
     ruta.write_text(texto, encoding="utf-8")
 
 
+# ------------------------------------------------------------------------------ artefactos para la API
+CANTIDADES_GB = [1, 10, 100, 1_000, 10_000]
+
+
+def tabla_gb_p95(modelo: ModeloSobrecostos, validas: pd.DataFrame) -> pd.DataFrame:
+    """P95/P50 del GB precalculados a la fecha de corte por grupo × departamento × cantidad.
+
+    La API de Vercel no carga scikit-learn: consulta esta tabla (cantidad más cercana en escala log).
+    `cod_departamento='*'` = mediana entre departamentos (respaldo cuando no hay fila del departamento).
+    """
+    if not modelo.gb:
+        return pd.DataFrame()
+    grupos = (validas.groupby(["producto_normalizado", "grupo_comparacion", "unidad_comparacion"])
+              .agg(rubro=("rubro", "first"), regla_presentacion=("regla_presentacion", lambda x: x.mode().iat[0]))
+              .reset_index())
+    dptos = sorted(validas["cod_departamento"].dropna().unique())
+    corte = pd.Timestamp(modelo.fecha_corte)
+    filas = []
+    for _, g in grupos.iterrows():
+        for d in dptos:
+            for foco in ([0, 1] if d == COD_DEPARTAMENTO else [0]):
+                for q in CANTIDADES_GB:
+                    filas.append({**g.to_dict(), "cod_departamento": d, "es_municipio_foco": foco,
+                                  "cod_dane": COD_DANE if foco else "", "cantidad": q, "fecha": corte})
+    grid = pd.DataFrame(filas)
+    from escudo.modelos.modelo_sobrecostos import variables_gb
+    x = variables_gb(grid, COD_DANE)
+    grid["gb_p50"] = np.exp(modelo.gb[0.5].predict(x)).round(2)
+    grid["gb_p95"] = np.exp(modelo.gb[0.95].predict(x)).round(2)
+    llave = ["producto_normalizado", "grupo_comparacion", "unidad_comparacion", "cantidad"]
+    respaldo = grid.groupby(llave)[["gb_p50", "gb_p95"]].median().reset_index().assign(cod_departamento="*", es_municipio_foco=0)
+    cols = llave + ["cod_departamento", "es_municipio_foco", "gb_p50", "gb_p95"]
+    return pd.concat([grid[cols], respaldo[cols]], ignore_index=True)
+
+
+def _registros(df: pd.DataFrame) -> list[dict]:
+    """DataFrame → lista JSON-segura (NaN → None, fechas → texto)."""
+    return json.loads(df.to_json(orient="records", date_format="iso", force_ascii=False))
+
+
 # ------------------------------------------------------------------------------ main
 def main() -> None:
     p = argparse.ArgumentParser()
@@ -265,6 +305,19 @@ def main() -> None:
     refs = m_final.tabla_referencias()
     refs.to_csv(RAIZ / "data" / "referencia" / "referencias_sobrecostos.csv", index=False)
     cali.to_parquet(LIMPIO / "sobrecostos_cali.parquet", index=False)
+    gb_tabla = tabla_gb_p95(m_final, validas)
+    gb_tabla.to_csv(RAIZ / "data" / "referencia" / "sobrecostos_gb_p95.csv", index=False)
+    resumen = {
+        "modelo": NOMBRE, "version": a.version, "generado": str(date.today()), "fecha_corte_datos": m_final.fecha_corte,
+        "politica": "C: alerta IQR → REVISION obligatoria; Gradient Boosting → aviso informativo",
+        "municipio_foco": {"cod_dane": COD_DANE, "nombre": MUNICIPIO},
+        "periodos": PERIODOS, "n_entrenamiento": m_final.n_entrenamiento, "referencias": len(m_final.referencias),
+        "validacion": {"nacional": val, "cali": val_cali}, "inyeccion": inyeccion,
+        "por_periodo": _registros(por_periodo), "niveles": _registros(niveles), "top": _registros(top),
+        "contexto": _registros(contexto), "equidad": {"nacional": eq_nal, "cali": eq_cali},
+    }
+    (RAIZ / "data" / "referencia" / "modelo1_resumen.json").write_text(
+        json.dumps(resumen, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
     ficha = FichaModelo(
         nombre=NOMBRE, version=a.version,

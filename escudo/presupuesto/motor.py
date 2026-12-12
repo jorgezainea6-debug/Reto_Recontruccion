@@ -74,7 +74,11 @@ class ContextoAsignacion:
     # Señales de revisión
     documentos_validos: bool = True
     verificacion_proveedor_oficial: bool = False
-    alerta_sobrecosto: bool = False
+    alerta_sobrecosto: bool = False          # Modelo 1 · IQR → REVISION obligatoria
+    detalle_sobrecosto: str | None = None
+    # Avisos informativos (no cambian la decisión) — política C del Modelo 1
+    aviso_sobrecosto_gb: bool = False        # Modelo 1 · Gradient Boosting (precio > P95 estimado)
+    detalle_aviso_gb: str | None = None
     score_anomalia_proveedor: float | None = None
     umbral_anomalia: float = 0.95   # score = percentil (ver metadata del modelo anomalias-proveedores)
     indice_prioridad_municipio: float | None = None
@@ -86,6 +90,7 @@ class ResultadoEvaluacion:
     decision: Decision
     bloqueos: list[str] = field(default_factory=list)
     alertas: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)   # informativos: NO afectan la decisión
 
     @property
     def motivos(self) -> list[str]:
@@ -96,6 +101,7 @@ def evaluar_asignacion(ctx: ContextoAsignacion) -> ResultadoEvaluacion:
     v = Decimal(ctx.valor_total)
     bloqueos: list[str] = []
     alertas: list[str] = []
+    avisos: list[str] = []
 
     # 1) Restricciones obligatorias — nunca anulables por ML
     if v <= 0:
@@ -117,11 +123,17 @@ def evaluar_asignacion(ctx: ContextoAsignacion) -> ResultadoEvaluacion:
     if not ctx.verificacion_proveedor_oficial:
         alertas.append("Proveedor sin verificación oficial (solo simulada o pendiente)")
     if ctx.alerta_sobrecosto:
-        alertas.append("Precio unitario atípico frente a compras comparables")
+        alertas.append("Precio unitario atípico frente a compras comparables (IQR)"
+                       + (f": {ctx.detalle_sobrecosto}" if ctx.detalle_sobrecosto else ""))
     if ctx.score_anomalia_proveedor is not None and ctx.score_anomalia_proveedor >= ctx.umbral_anomalia:
         alertas.append(f"Proveedor con comportamiento contractual atípico (score {ctx.score_anomalia_proveedor:.2f})")
     if ctx.indice_prioridad_municipio is not None and ctx.indice_prioridad_municipio < ctx.umbral_prioridad_baja:
         alertas.append("Municipio con baja prioridad territorial relativa")
+
+    # 3) Avisos informativos — política C: el Gradient Boosting nunca cambia la decisión
+    if ctx.aviso_sobrecosto_gb and not ctx.alerta_sobrecosto:
+        avisos.append("Precio por encima del rango esperado por el modelo de Gradient Boosting (P95)"
+                      + (f": {ctx.detalle_aviso_gb}" if ctx.detalle_aviso_gb else ""))
 
     if bloqueos:
         decision = Decision.BLOQUEADA
@@ -129,4 +141,4 @@ def evaluar_asignacion(ctx: ContextoAsignacion) -> ResultadoEvaluacion:
         decision = Decision.REVISION
     else:
         decision = Decision.ELEGIBLE
-    return ResultadoEvaluacion(decision=decision, bloqueos=bloqueos, alertas=alertas)
+    return ResultadoEvaluacion(decision=decision, bloqueos=bloqueos, alertas=alertas, avisos=avisos)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from escudo.datos.normalizacion import texto_clave
+from escudo.datos.texto import texto_clave
 
 
 @dataclass(frozen=True)

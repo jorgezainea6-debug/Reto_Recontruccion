@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from escudo.api.comun import pg
+from escudo.modelos.sobrecostos_runtime import evaluar_compra
 from escudo.presupuesto.motor import ContextoAsignacion, EstadoRubro, evaluar_asignacion
 
 router = APIRouter(tags=["presupuesto"])
@@ -58,14 +59,32 @@ class SimulacionAsignacion(BaseModel):
     cupo_disponible_proveedor: Decimal
     documentos_validos: bool = True
     verificacion_proveedor_oficial: bool = False
-    alerta_sobrecosto: bool = False
+    alerta_sobrecosto: bool = False          # manual; se ignora si se envía `producto`
     score_anomalia_proveedor: float | None = Field(default=None, ge=0, le=1)
+    # Modelo 1 automático (política C) — si se envía el producto
+    producto: str | None = None
+    unidad_medida: str = "Unidad"
+    cod_dane: str | None = Field(default="76001", pattern=r"^\d{5}$")
 
 
 @router.post("/asignaciones/simular")
 def simular_asignacion(s: SimulacionAsignacion) -> dict:
-    """Evalúa una asignación con saldos dados (no persiste nada)."""
+    """Evalúa una asignación con saldos dados (no persiste nada).
+
+    Si llega `producto`, el Modelo 1 decide la alerta de sobrecosto: IQR → REVISION obligatoria,
+    Gradient Boosting → aviso informativo (política C).
+    """
     valor = s.cantidad * s.precio_unitario
+    sobrecosto = None
+    alerta, aviso, det_alerta, det_aviso = s.alerta_sobrecosto, False, None, None
+    if s.producto and s.producto.strip():
+        sobrecosto = evaluar_compra(s.producto, s.unidad_medida, float(s.cantidad), float(s.precio_unitario), s.cod_dane)
+        alerta, aviso = sobrecosto["alerta_iqr"], sobrecosto["aviso_gb"]
+        if sobrecosto["evaluable"]:
+            det_alerta = (f"{sobrecosto['sobrecosto_vs_mediana_pct']:+.0f} % sobre la mediana "
+                          f"({sobrecosto['nivel_referencia']}, límite ${sobrecosto['limite_iqr']:,.0f} por "
+                          f"{sobrecosto['unidad_comparacion']})")
+            det_aviso = f"P95 esperado ${sobrecosto['gb_p95']:,.0f}" if sobrecosto.get("gb_p95") else None
     r = evaluar_asignacion(
         ContextoAsignacion(
             valor_total=valor,
@@ -76,8 +95,12 @@ def simular_asignacion(s: SimulacionAsignacion) -> dict:
             cupo_disponible_proveedor=s.cupo_disponible_proveedor,
             documentos_validos=s.documentos_validos,
             verificacion_proveedor_oficial=s.verificacion_proveedor_oficial,
-            alerta_sobrecosto=s.alerta_sobrecosto,
+            alerta_sobrecosto=alerta,
+            detalle_sobrecosto=det_alerta,
+            aviso_sobrecosto_gb=aviso,
+            detalle_aviso_gb=det_aviso,
             score_anomalia_proveedor=s.score_anomalia_proveedor,
         )
     )
-    return {"valor_total": float(valor), "decision": r.decision.value, "bloqueos": r.bloqueos, "alertas": r.alertas}
+    return {"valor_total": float(valor), "decision": r.decision.value, "bloqueos": r.bloqueos,
+            "alertas": r.alertas, "avisos": r.avisos, "sobrecosto": sobrecosto}

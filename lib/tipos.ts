@@ -38,3 +38,35 @@ export type RegistroAuditoria = {
   entidad_id: string | null; justificacion: string | null; modelo: string | null;
   version_modelo: string | null; politica: string | null; resultado_revision: string | null;
 };
+
+// ---------------------------------------------------------------- Modelo 1 · Sobrecostos
+export type EvaluacionSobrecosto = {
+  modelo: string; version: string | null; evaluable: boolean; motivo?: string;
+  producto?: string; producto_nombre?: string; rubro?: string; grupo_comparacion?: string;
+  unidad_comparacion?: string; regla_presentacion?: string; factor_conversion?: number;
+  precio_base?: number; precio_base_real?: number; nivel_referencia?: "municipio" | "departamento" | "nacional";
+  n_referencia?: number; mediana_ref?: number; q3_ref?: number; limite_iqr?: number;
+  sobrecosto_vs_mediana_pct?: number; gb_p50?: number | null; gb_p95?: number | null;
+  alerta_iqr: boolean; aviso_gb: boolean;
+};
+
+export type ResultadoSimulacion = {
+  valor_total: number;
+  decision: "ELEGIBLE" | "REVISION" | "BLOQUEADA";
+  bloqueos: string[];
+  alertas: string[];
+  avisos: string[];
+  sobrecosto: EvaluacionSobrecosto | null;
+};
+
+type Fila = Record<string, string | number | null>;
+export type ResumenModelo1 = {
+  modelo: string; version: string; generado: string; fecha_corte_datos: string; politica: string;
+  municipio_foco: { cod_dane: string; nombre: string };
+  periodos: Record<string, { anios: number[]; contexto: string }>;
+  n_entrenamiento: number; referencias: number;
+  validacion: { nacional: Record<string, number | null>; cali: Record<string, number | null> };
+  inyeccion: { factor: number; n: number; deteccion_iqr: number; deteccion_gb: number; deteccion_consenso: number }[];
+  por_periodo: Fila[]; niveles: Fila[]; top: Fila[]; contexto: Fila[];
+  equidad: { nacional: Record<string, number | null>; cali: Record<string, number | null> };
+};

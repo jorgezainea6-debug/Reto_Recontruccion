@@ -1,0 +1,348 @@
+{
+ "modelo": "sobrecostos-precios",
+ "version": "v0.1.0",
+ "generado": "2026-12-12",
+ "fecha_corte_datos": "2026-12-01",
+ "politica": "C: alerta IQR → REVISION obligatoria; Gradient Boosting → aviso informativo",
+ "municipio_foco": {
+  "cod_dane": "76001",
+  "nombre": "Santiago de Cali"
+ },
+ "periodos": {
+  "2010-2011": {
+   "anios": [
+    2010,
+    2011
+   ],
+   "contexto": "Ola invernal / fenómeno de La Niña 2010–2011"
+  },
+  "2020-2022": {
+   "anios": [
+    2020,
+    2021,
+    2022
+   ],
+   "contexto": "Pandemia COVID-19, La Niña 2020–2022 y paro nacional 2021"
+  },
+  "2026": {
+   "anios": [
+    2026
+   ],
+   "contexto": "Periodo actual"
+  }
+ },
+ "n_entrenamiento": 34447,
+ "referencias": 1247,
+ "validacion": {
+  "nacional": {
+   "n": 13624,
+   "pct_con_referencia": 84.98,
+   "tasa_alerta_iqr": 0.1931,
+   "tasa_alerta_gb": 0.0992,
+   "tasa_consenso": 0.0453,
+   "pct_bajo_limite_iqr": 0.8069,
+   "pinball_log_q05": 0.0728,
+   "pinball_log_q50": 0.3007,
+   "pinball_log_q95": 0.0714,
+   "cobertura_intervalo_90": 0.8239,
+   "error_mediano_p50_pct": 48.72
+  },
+  "cali": {
+   "n": 241,
+   "pct_con_referencia": 95.02,
+   "tasa_alerta_iqr": 0.131,
+   "tasa_alerta_gb": 0.083,
+   "tasa_consenso": 0.0393,
+   "pct_bajo_limite_iqr": 0.869,
+   "pinball_log_q05": 0.0767,
+   "pinball_log_q50": 0.2954,
+   "pinball_log_q95": 0.0889,
+   "cobertura_intervalo_90": 0.8382,
+   "error_mediano_p50_pct": 43.67
+  }
+ },
+ "inyeccion": [
+  {
+   "factor": 1.0,
+   "n": 489,
+   "deteccion_iqr": 0.08,
+   "deteccion_gb": 0.121,
+   "deteccion_consenso": 0.016
+  },
+  {
+   "factor": 1.3,
+   "n": 489,
+   "deteccion_iqr": 0.137,
+   "deteccion_gb": 0.485,
+   "deteccion_consenso": 0.096
+  },
+  {
+   "factor": 1.5,
+   "n": 489,
+   "deteccion_iqr": 0.188,
+   "deteccion_gb": 0.566,
+   "deteccion_consenso": 0.143
+  },
+  {
+   "factor": 2.0,
+   "n": 489,
+   "deteccion_iqr": 0.303,
+   "deteccion_gb": 0.667,
+   "deteccion_consenso": 0.231
+  },
+  {
+   "factor": 3.0,
+   "n": 489,
+   "deteccion_iqr": 0.511,
+   "deteccion_gb": 0.751,
+   "deteccion_consenso": 0.44
+  }
+ ],
+ "por_periodo": [
+  {
+   "periodo": "2010-2011 (sin precios unitarios)",
+   "compras": 0,
+   "con_referencia": null,
+   "alertas_iqr": null,
+   "alertas_gb": null,
+   "consenso": null,
+   "valor_compras_cop": null,
+   "exceso_estimado_cop": null,
+   "pct_alerta_iqr": null
+  },
+  {
+   "periodo": "2020-2022",
+   "compras": 411,
+   "con_referencia": 397.0,
+   "alertas_iqr": 34.0,
+   "alertas_gb": 61.0,
+   "consenso": 8.0,
+   "valor_compras_cop": 8217023225.6,
+   "exceso_estimado_cop": 63673725.082559735,
+   "pct_alerta_iqr": 8.6
+  },
+  {
+   "periodo": "2026",
+   "compras": 92,
+   "con_referencia": 92.0,
+   "alertas_iqr": 5.0,
+   "alertas_gb": 0.0,
+   "consenso": 0.0,
+   "valor_compras_cop": 229942979.713125,
+   "exceso_estimado_cop": 6313570.714740136,
+   "pct_alerta_iqr": 5.4
+  }
+ ],
+ "niveles": [
+  {
+   "periodo": "2020-2022",
+   "departamento": 176,
+   "municipio": 170,
+   "nacional": 51,
+   "sin referencia": 14
+  },
+  {
+   "periodo": "2026",
+   "departamento": 0,
+   "municipio": 60,
+   "nacional": 32,
+   "sin referencia": 0
+  }
+ ],
+ "top": [
+  {
+   "fecha": "2020-07-31T00:00:00.000",
+   "entidad": "VALLE DEL CAUCA - ALCALDÍA DE SANTIAGO DE CALI",
+   "proveedor": "COLOMBIANA DE COMERCIO S.A Y/O ALKOSTO S.A",
+   "producto": "Colchoneta",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 184450.0,
+   "cantidad": 450.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "89 %",
+   "exceso_estimado_cop": 26392721.120119613
+  },
+  {
+   "fecha": "2020-08-11T00:00:00.000",
+   "entidad": "CORPORACION AUTONOMA REGIONAL DEL VALLE DEL CAUCA",
+   "proveedor": "H3S S.A.S.",
+   "producto": "Respirador N95",
+   "grupo_comparacion": "COV:EPP-19",
+   "precio_unitario": 293939.39,
+   "cantidad": 250.0,
+   "nivel_referencia": "nacional",
+   "sobre_mediana": "503 %",
+   "exceso_estimado_cop": 9551603.69328864
+  },
+  {
+   "fecha": "2021-09-02T00:00:00.000",
+   "entidad": "POLICIA METROPOLITANA SANTIAGO DE CALI",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Botiquín",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 817259.0,
+   "cantidad": 20.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "401 %",
+   "exceso_estimado_cop": 9425625.67067591
+  },
+  {
+   "fecha": "2026-05-13T00:00:00.000",
+   "entidad": "POLICIA METROPOLITANA SANTIAGO DE CALI",
+   "proveedor": "Sumimas S.A.S.",
+   "producto": "Botiquín",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 748034.0,
+   "cantidad": 22.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "217 %",
+   "exceso_estimado_cop": 5464881.257722826
+  },
+  {
+   "fecha": "2020-08-02T00:00:00.000",
+   "entidad": "INPEC - DIRECCION REGIONAL OCCIDENTE",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Tapabocas quirúrgico",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 4362.0,
+   "cantidad": 2417.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "616 %",
+   "exceso_estimado_cop": 3114299.8603395475
+  },
+  {
+   "fecha": "2021-11-03T00:00:00.000",
+   "entidad": "CONTRALORIA GENERAL DE LA REPUBLICA - GERENCIA VALLE DEL CAUCA",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Botiquín",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 779695.0,
+   "cantidad": 6.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "375 %",
+   "exceso_estimado_cop": 2591739.4961198354
+  },
+  {
+   "fecha": "2022-12-06T00:00:00.000",
+   "entidad": "PERSONERIA MUNICIPAL DE SANTIAGO DE CALI",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Guantes desechables",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 105315.0,
+   "cantidad": 50.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "380 %",
+   "exceso_estimado_cop": 2276531.421052544
+  },
+  {
+   "fecha": "2020-07-03T00:00:00.000",
+   "entidad": "INSTITUTO COLOMBIANO DE BIENESTAR FAMILIAR REGIONAL VALLE",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Alcohol antiséptico",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 2100.0,
+   "cantidad": 3302.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "93 %",
+   "exceso_estimado_cop": 1142834.6350833995
+  },
+  {
+   "fecha": "2020-04-06T00:00:00.000",
+   "entidad": "POLICIA METROPOLITANA SANTIAGO DE CALI",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Botiquín",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 441698.0,
+   "cantidad": 9.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "182 %",
+   "exceso_estimado_cop": 984291.4358933084
+  },
+  {
+   "fecha": "2021-11-02T00:00:00.000",
+   "entidad": "BIBLIOTECA DEPARTAMENTAL JORGE GARCES BORRERO",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Respirador N95",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 446600.0,
+   "cantidad": 4.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "186 %",
+   "exceso_estimado_cop": 953759.3763405577
+  },
+  {
+   "fecha": "2021-07-23T00:00:00.000",
+   "entidad": "INSTITUTO COLOMBIANO DE BIENESTAR FAMILIAR REGIONAL VALLE",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Alcohol antiséptico",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 2300.0,
+   "cantidad": 1995.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "103 %",
+   "exceso_estimado_cop": 950476.0998473952
+  },
+  {
+   "fecha": "2022-02-05T00:00:00.000",
+   "entidad": "VALLE DEL CAUCA-CONTRALORIA GENERAL DE SANTIAGO DE CALI",
+   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
+   "producto": "Alcohol antiséptico",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 4439.0,
+   "cantidad": 300.0,
+   "nivel_referencia": "municipio",
+   "sobre_mediana": "272 %",
+   "exceso_estimado_cop": 754703.7281954663
+  }
+ ],
+ "contexto": [
+  {
+   "periodo": "2010-2011",
+   "fuente": "SECOP I (Croma)",
+   "contratos": 56,
+   "valor_cop": 16315151777.0
+  },
+  {
+   "periodo": "2020-2022",
+   "fuente": "SECOP I",
+   "contratos": 1806,
+   "valor_cop": 177953510558.0
+  },
+  {
+   "periodo": "2020-2022",
+   "fuente": "SECOP II",
+   "contratos": 3857,
+   "valor_cop": 468079518625.73
+  },
+  {
+   "periodo": "2026",
+   "fuente": "SECOP I",
+   "contratos": 8,
+   "valor_cop": 7775906100.0
+  },
+  {
+   "periodo": "2026",
+   "fuente": "SECOP II",
+   "contratos": 1311,
+   "valor_cop": 141144025341.44
+  }
+ ],
+ "equidad": {
+  "nacional": {
+   "n_pyme": 1540,
+   "n_no_pyme": 876,
+   "n_sin_dato": 9162,
+   "tasa_alerta_pyme": 0.1318,
+   "tasa_alerta_no_pyme": 0.1142,
+   "ratio_alerta_pyme_vs_no_pyme": 1.155
+  },
+  "cali": {
+   "n_pyme": 25,
+   "n_no_pyme": 192,
+   "n_sin_dato": 272,
+   "tasa_alerta_pyme": 0.0,
+   "tasa_alerta_no_pyme": 0.1562,
+   "ratio_alerta_pyme_vs_no_pyme": 0.0
+  }
+ }
+}

@@ -129,6 +129,14 @@ TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py)
 La Niña, paro nacional) y 2026 (actual). Contratos de Cali: `python -m scripts.descargar_cali`.
 Modelo 1: `python -m scripts.entrenar_sobrecostos --version vX.Y.Z` (ver [reporte](docs/modelo1_sobrecostos.md)).
 
+**Modelo 1 en la plataforma (política C):** la alerta **IQR** lleva la asignación a REVISIÓN obligatoria; el
+**Gradient Boosting** solo genera un *aviso* informativo que no cambia la decisión. La API (Vercel) no carga
+scikit-learn: usa tablas precalculadas en `data/referencia/` (`referencias_sobrecostos.csv`,
+`sobrecostos_gb_p95.csv`, `modelo1_resumen.json`) mediante
+[escudo/modelos/sobrecostos_runtime.py](escudo/modelos/sobrecostos_runtime.py), que se regeneran al reentrenar.
+Endpoints: `POST /api/py/sobrecostos/evaluar`, `POST /api/py/asignaciones/simular` (campo `producto`) y
+`GET /api/py/laboratorio/sobrecostos`.
+
 ## Ingeniería de datos (Persona 2)
 
 Fuentes, viabilidad y créditos: [docs/fuentes_datos.md](docs/fuentes_datos.md) ·

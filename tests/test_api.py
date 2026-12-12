@@ -36,3 +36,24 @@ def test_simular_bloqueada_por_rubro():
 def test_simular_valida_entrada():
     r = cliente.post("/api/py/asignaciones/simular", json={**BASE, "cantidad": -1})
     assert r.status_code == 422
+
+
+def test_evaluar_sobrecosto():
+    r = cliente.post("/api/py/sobrecostos/evaluar", json={"producto": "ARROZ BLANCO 500 GR", "cantidad": 100,
+                                                         "precio_unitario": 20000, "cod_dane": "76001"})
+    assert r.status_code == 200 and r.json()["alerta_iqr"] is True
+
+
+def test_simular_con_producto_aplica_politica_c():
+    holgado = {**BASE, "saldo_global": 1e9, "saldo_rubro": 1e8, "saldo_actor": 1e8, "cupo_disponible_proveedor": 1e8}
+    caro = cliente.post("/api/py/asignaciones/simular",
+                        json={**holgado, "producto": "ARROZ BLANCO 500 GR", "precio_unitario": 20000}).json()
+    assert caro["decision"] == "REVISION" and any("IQR" in a for a in caro["alertas"])
+    normal = cliente.post("/api/py/asignaciones/simular",
+                          json={**holgado, "producto": "ARROZ BLANCO 500 GR", "precio_unitario": 2200}).json()
+    assert normal["decision"] == "ELEGIBLE" and normal["sobrecosto"]["evaluable"]
+
+
+def test_laboratorio_sobrecostos():
+    r = cliente.get("/api/py/laboratorio/sobrecostos")
+    assert r.status_code == 200 and r.json()["version"] and r.json()["inyeccion"]

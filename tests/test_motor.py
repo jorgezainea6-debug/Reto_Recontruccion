@@ -82,3 +82,15 @@ def test_iqr_detecta_atipico():
     assert evaluar_precio(12, ref)["alerta"] is False
     assert evaluar_precio(50, ref)["alerta"] is True
     assert referencia_precios([10, 11]) is None
+
+
+def test_politica_c_aviso_gb_no_cambia_decision():
+    r = evaluar_asignacion(ctx(aviso_sobrecosto_gb=True, detalle_aviso_gb="P95 $10.000"))
+    assert r.decision == Decision.ELEGIBLE
+    assert len(r.avisos) == 1 and "P95" in r.avisos[0]
+
+
+def test_politica_c_iqr_obliga_revision_y_absorbe_aviso():
+    r = evaluar_asignacion(ctx(alerta_sobrecosto=True, aviso_sobrecosto_gb=True))
+    assert r.decision == Decision.REVISION
+    assert r.avisos == []                                  # el aviso GB no se duplica si ya hay alerta IQR
