@@ -50,6 +50,16 @@ export type EvaluacionPrecio = {
   n_observaciones: number; explicacion: string; limitaciones: string[]; version_modelo: string; efecto_motor: Efecto;
   producto_nombre: string | null; unidad_comparacion: string | null;
   nivel_referencia: "municipio" | "departamento" | "nacional" | null; gb_p95?: number | null;
+  veces_mediana?: number; distribucion_referencia?: { percentiles: number[]; valores: number[] } | null;
+};
+
+export type ResumenImpacto = {
+  generado: string; nota: string;
+  escala: Record<string, number>;
+  cali: { municipio: string; poblacion_2018: number; compras_evaluadas: number; a_revision: number;
+          valor_compras_cop: number; exceso_estimado_cop: number; estados: Record<string, number> };
+  precios_fuera_de_muestra_2025_2026: { compras: number; exceso_estimado_cop: number; pct_marcadas: number; pct_a_revision: number };
+  proveedores: { niveles: Record<string, number>; contratos_con_proveedor_alto: number; valor_con_proveedor_alto_cop: number; ratio_equidad_pyme: number };
 };
 
 export type EvaluacionProveedor = {

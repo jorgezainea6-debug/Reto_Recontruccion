@@ -1,0 +1,56 @@
+{
+ "generado": "2026-12-12",
+ "escala": {
+  "contratos_analizados": 21989,
+  "contratos_cali_periodos_estudio": 7139,
+  "valor_contratos_cop_constantes": 8692461625273.0,
+  "proveedores_evaluados": 12447,
+  "proveedores_con_historial": 1875,
+  "compras_tvec_analizadas": 41740,
+  "compras_tvec_comparables": 34447,
+  "productos_emergencia": 27,
+  "referencias_de_precio": 1247,
+  "municipios_base_territorial": 1122
+ },
+ "cali": {
+  "municipio": "Santiago de Cali",
+  "poblacion_2018": 1822869,
+  "anios_estudio": [
+   2010,
+   2011,
+   2020,
+   2021,
+   2022,
+   2026
+  ],
+  "compras_evaluadas": 503,
+  "estados": {
+   "NORMAL": 408,
+   "ATENCION": 52,
+   "CRITICO": 20,
+   "EVIDENCIA_INSUFICIENTE": 16,
+   "RIESGO_ALTO": 7
+  },
+  "a_revision": 27,
+  "valor_compras_cop": 8446966205.0,
+  "exceso_estimado_cop": 36646634.0
+ },
+ "precios_fuera_de_muestra_2025_2026": {
+  "compras": 11411,
+  "exceso_estimado_cop": 1108322357.0,
+  "pct_marcadas": 0.133,
+  "pct_a_revision": 0.087
+ },
+ "proveedores": {
+  "niveles": {
+   "HISTORIAL_INSUFICIENTE": 10572,
+   "BAJO": 1500,
+   "MEDIO": 281,
+   "ALTO": 94
+  },
+  "contratos_con_proveedor_alto": 1058,
+  "valor_con_proveedor_alto_cop": 1307602936507.0,
+  "ratio_equidad_pyme": 0.985
+ },
+ "nota": "Cifras de la muestra analizada (contratos de emergencia por palabras clave + contratos de Cali, compras TVEC de 27 productos). 'Exceso estimado' = pesos por encima del límite IQR en compras que van a revisión; es una señal para revisar, no un sobrecosto comprobado."
+}

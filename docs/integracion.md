@@ -136,13 +136,22 @@ respuesta) y la política (`politica` en evaluar_precio, `config/policies.json �
 
 Documentación interactiva: `/api/py/docs`.
 
-## 5. Tablas para Persona 3 (ClickHouse o Parquet)
+## 5. Demo y video
+
+- `evaluar_precio(..., incluir_distribucion=True)` agrega `distribucion_referencia` (percentiles 0..100 de las
+  compras comparables) para dibujar la banda.
+- `proveedor_ejemplo(nivel)` / `GET /api/py/evaluar/proveedor-ejemplo/{nivel}` devuelve un caso **anonimizado**
+  (sin NIT y con montos redondeados) para mostrar en público.
+- `GET /api/py/impacto` entrega las cifras de escala e impacto (`data/referencia/impacto.json`).
+- Página `/demo` e imágenes `docs/video/*.png`. Se regeneran con `python -m scripts.agregados_persona3 && python -m scripts.graficas_video`.
+
+## 6. Tablas para Persona 3 (ClickHouse o Parquet)
 
 | Capa | Tablas |
 |---|---|
 | `raw_*` | Registros originales: SECOP, TVEC, Cali, RUES, DANE, IPC |
 | `processed_*` | `precios`, `referencia_precios`, `contratos`, `sanciones`, `proveedores`, `municipios`, `ipc` |
-| `results_*` | `precios_cali` (estado por compra), `proveedores` (nivel, percentil, explicación), `metricas` (validación, sensibilidad, equidad) |
+| `results_*` | `precios_cali` (estado por compra), `proveedores` (nivel, percentil, explicación), `metricas` (validación, sensibilidad, equidad), `indicadores_region` (por departamento), `distribucion_precios` (percentiles por referencia), `impacto` |
 
 Se cargan con `python -m scripts.cargar_clickhouse --recrear`, y el esquema queda en `sql/clickhouse/001_schema.sql`.
 **Plan B:** los mismos datos están en `data/processed/limpio/*.parquet` y `data/referencia/`.

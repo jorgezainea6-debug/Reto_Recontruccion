@@ -415,3 +415,50 @@ CREATE TABLE IF NOT EXISTS escudo.results_metricas
 )
 ENGINE = MergeTree
 ORDER BY (`modelo`, `version`, `ambito`, `metrica`);
+
+-- results: 33 filas al generar
+CREATE TABLE IF NOT EXISTS escudo.results_indicadores_region
+(
+    `cod_departamento` String,
+    `departamento` String,
+    `poblacion_2018` Nullable(Int64),
+    `ipm_ponderado` Nullable(Float64),
+    `contratos_emergencia` Nullable(Int64),
+    `valor_real_cop` Nullable(Float64),
+    `proveedores` Nullable(Int64),
+    `pct_contratos_proveedor_alto` Nullable(Float64),
+    `valor_real_proveedor_alto_cop` Nullable(Float64),
+    `compras_tvec_2025_2026` Nullable(Int64),
+    `pct_precio_marcado` Nullable(Float64),
+    `pct_precio_revision` Nullable(Float64),
+    `exceso_estimado_cop` Nullable(Float64),
+    `cargado_en` DateTime DEFAULT now()
+)
+ENGINE = MergeTree
+ORDER BY (`cod_departamento`);
+
+-- results: 63.597 filas al generar
+CREATE TABLE IF NOT EXISTS escudo.results_distribucion_precios
+(
+    `nivel` String,
+    `territorio` String,
+    `producto` String,
+    `grupo_comparacion` String,
+    `unidad` String,
+    `percentil` Nullable(Float64),
+    `precio_real` Nullable(Float64),
+    `cargado_en` DateTime DEFAULT now()
+)
+ENGINE = MergeTree
+ORDER BY (`producto`, `grupo_comparacion`, `nivel`, `territorio`);
+
+-- results: 31 filas al generar
+CREATE TABLE IF NOT EXISTS escudo.results_impacto
+(
+    `seccion` String,
+    `indicador` String,
+    `valor` Nullable(Float64),
+    `cargado_en` DateTime DEFAULT now()
+)
+ENGINE = MergeTree
+ORDER BY (`seccion`, `indicador`);

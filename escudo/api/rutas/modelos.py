@@ -8,7 +8,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from escudo.modelos.evaluacion import RAIZ, evaluar_precio, evaluar_proveedor
+from escudo.modelos.evaluacion import RAIZ, evaluar_precio, evaluar_proveedor, proveedor_ejemplo
 from escudo.modelos.sobrecostos_runtime import resumen
 
 router = APIRouter(tags=["modelos"])
@@ -21,12 +21,23 @@ class PrecioOfertado(BaseModel):
     precio_unitario: float = Field(gt=0)
     unidad_medida: str = "Unidad"
     fecha: date | None = None
+    incluir_distribucion: bool = False
 
 
 @router.post("/evaluar/precio")
 def api_evaluar_precio(p: PrecioOfertado) -> dict:
     try:
-        return evaluar_precio(p.producto, p.cantidad, p.region, p.precio_unitario, p.unidad_medida, p.fecha)
+        return evaluar_precio(p.producto, p.cantidad, p.region, p.precio_unitario, p.unidad_medida, p.fecha,
+                              p.incluir_distribucion)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.get("/evaluar/proveedor-ejemplo/{nivel}")
+def api_proveedor_ejemplo(nivel: str) -> dict:
+    """Caso anonimizado para la demo y el video."""
+    try:
+        return proveedor_ejemplo(nivel.upper())
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 
@@ -45,6 +56,14 @@ def laboratorio_sobrecostos() -> dict:
     if not datos:
         raise HTTPException(404, "Modelo 1 sin resumen: ejecutar scripts.entrenar_sobrecostos")
     return datos
+
+
+@router.get("/impacto")
+def impacto() -> dict:
+    ruta = RAIZ / "data" / "referencia" / "impacto.json"
+    if not ruta.exists():
+        raise HTTPException(404, "Sin resumen de impacto: ejecutar scripts.agregados_persona3")
+    return json.loads(ruta.read_text(encoding="utf-8"))
 
 
 @router.get("/laboratorio/proveedores")

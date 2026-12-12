@@ -100,3 +100,17 @@ def cuantiles_gb(producto: str, grupo: str, unidad: str, region: str | None, can
             _, p50, p95 = min(filas, key=lambda x: abs(math.log1p(x[0]) - objetivo))
             return p50, p95
     return None
+
+
+@lru_cache(maxsize=1)
+def _distribuciones() -> dict:
+    ruta = DIR_REF / "distribuciones_precios.json"
+    return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {"percentiles": [], "grupos": {}}
+
+
+def distribucion(nivel: str, region: str | None, producto: str, grupo: str, unidad: str) -> dict | None:
+    """Percentiles (0..100) de los precios comparables de la referencia usada (para graficar)."""
+    territorio = {"municipio": region, "departamento": region[:2] if region else None, "nacional": "CO"}[nivel]
+    d = _distribuciones()
+    valores = d["grupos"].get("|".join([nivel, str(territorio), producto, grupo, unidad]))
+    return {"percentiles": d["percentiles"], "valores": valores} if valores else None

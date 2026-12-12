@@ -113,6 +113,9 @@ pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + Clic
 - Metodología, métricas y limitaciones: [docs/metodologia_modelos.md](docs/metodologia_modelos.md).
 - Los modelos **nunca bloquean**: emiten señales que el motor traduce a aviso o revisión humana.
 - `processed/` se regenera solo desde `raw/`; `data/referencia/` contiene las tablas pequeñas que usa la API.
+- **Demo y video:** `python -m scripts.agregados_persona3 && python -m scripts.graficas_video` → página `/demo`,
+  imágenes en `docs/video/` y cifras en [docs/impacto.md](docs/impacto.md).
+- Revisión de los cambios en el motor: [docs/revision_persona1.md](docs/revision_persona1.md).
 
 ## Fuentes vía Croma (detalle)
 

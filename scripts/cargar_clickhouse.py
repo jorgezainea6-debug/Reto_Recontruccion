@@ -109,6 +109,30 @@ def _metricas() -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
+def _distribucion_precios() -> pd.DataFrame:
+    d = json.loads((REF / "distribuciones_precios.json").read_text(encoding="utf-8"))
+    filas = []
+    for clave, valores in d["grupos"].items():
+        nivel, territorio, producto, grupo, unidad = clave.split("|")
+        filas += [{"nivel": nivel, "territorio": territorio, "producto": producto, "grupo_comparacion": grupo,
+                   "unidad": unidad, "percentil": float(p), "precio_real": v} for p, v in zip(d["percentiles"], valores)]
+    return pd.DataFrame(filas)
+
+
+def _impacto() -> pd.DataFrame:
+    d = json.loads((REF / "impacto.json").read_text(encoding="utf-8"))
+    filas = []
+    for seccion, valores in d.items():
+        if isinstance(valores, dict):
+            for k, v in valores.items():
+                if isinstance(v, dict):
+                    filas += [{"seccion": seccion, "indicador": f"{k}.{kk}", "valor": float(vv)} for kk, vv in v.items()
+                              if isinstance(vv, (int, float))]
+                elif isinstance(v, (int, float)):
+                    filas.append({"seccion": seccion, "indicador": k, "valor": float(v)})
+    return pd.DataFrame(filas)
+
+
 def _municipios() -> pd.DataFrame:
     return pd.read_csv(REF / "municipios_dane.csv", dtype={"cod_dane": str, "cod_departamento": str})
 
@@ -127,6 +151,10 @@ RESULTS: dict[str, tuple[Callable[[], pd.DataFrame], list[str]]] = {
     "results_precios_cali": (lambda: pd.read_parquet(LIMPIO / "sobrecostos_cali.parquet"), ["estado", "producto_normalizado"]),
     "results_proveedores": (lambda: pd.read_parquet(LIMPIO / "resultados_proveedores.parquet"), ["nivel", "nit_proveedor"]),
     "results_metricas": (_metricas, ["modelo", "version", "ambito", "metrica"]),
+    "results_indicadores_region": (lambda: pd.read_csv(REF / "indicadores_region.csv", dtype={"cod_departamento": str}),
+                                   ["cod_departamento"]),
+    "results_distribucion_precios": (_distribucion_precios, ["producto", "grupo_comparacion", "nivel", "territorio"]),
+    "results_impacto": (_impacto, ["seccion", "indicador"]),
 }
 
 

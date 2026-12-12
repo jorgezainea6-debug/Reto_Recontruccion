@@ -71,11 +71,13 @@ def estado_precio(precio: float, mediana: float, limite: float, gb_p95: float | 
 
 
 def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_unitario: float,
-                   unidad_medida: str = "Unidad", fecha: date | None = None) -> dict:
+                   unidad_medida: str = "Unidad", fecha: date | None = None,
+                   incluir_distribucion: bool = False) -> dict:
     """Evalúa un precio unitario ofertado frente a compras públicas comparables.
 
     producto: descripción con presentación ('ARROZ BLANCO 500 GR', 'AGUA POTABLE BOTELLA 600 ML PACA X 24').
     region: código DANE (municipio 5 dígitos o departamento 2) o None (nacional).
+    incluir_distribucion: agrega los percentiles de los precios comparables (para graficar la banda).
     Lanza ValueError ante entradas inválidas.
     """
     if not isinstance(producto, str) or len(producto.strip()) < 3:
@@ -158,6 +160,8 @@ def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_un
         "n_observaciones": int(ref["n"]), "nivel_referencia": nivel, "grupo_comparacion": grupo,
         "gb_p50": round(gb[0], 2) if gb else None, "gb_p95": round(gb_p95, 2) if gb_p95 else None,
         "explicacion": textos[estado], "efecto_motor": efecto_motor("precio", estado),
+        "veces_mediana": round(veces, 2),
+        **({"distribucion_referencia": rt.distribucion(nivel, region, codigo, grupo, unidad)} if incluir_distribucion else {}),
     }
 
 
@@ -235,6 +239,10 @@ def evaluar_proveedor(nit: str, fecha_corte: date | str | None = None) -> dict:
             "advertencias": advertencias + ["NIT desconocido para el modelo."], "version_modelo": version,
             "fecha_corte": str(corte_usado) if corte_usado else None, "efecto_motor": efecto_motor("proveedor", nivel),
         }
+    return _formatear_proveedor(fila, base, corte_usado, version, advertencias)
+
+
+def _formatear_proveedor(fila: dict, nit: str, corte, version: str, advertencias: list[str]) -> dict:
     nivel = fila["nivel"]
     sanc = int(_num(fila.get("sanciones_previas")) or 0)
     if sanc:
@@ -242,10 +250,53 @@ def evaluar_proveedor(nit: str, fecha_corte: date | str | None = None) -> dict:
     advertencias.append("RUES consultado (vía Croma)." if str(fila.get("rues_fuente", "")).startswith("RUES")
                         else "RUES no consultado: la verificación legal queda en la validación documental.")
     return {
-        "nit": base, "n_contratos": int(_num(fila["n_contratos"]) or 0), "valor_total": _num(fila["valor_total"]),
+        "nit": nit, "n_contratos": int(_num(fila["n_contratos"]) or 0), "valor_total": _num(fila["valor_total"]),
         "antiguedad_dias": int(_num(fila["antiguedad_dias"])) if _num(fila.get("antiguedad_dias")) is not None else None,
         "anomaly_score": _num(fila.get("anomaly_score")), "percentil": _num(fila.get("percentil")), "nivel": nivel,
         "variables_atipicas": fila["variables_atipicas"], "explicacion": fila["explicacion"], "advertencias": advertencias,
-        "version_modelo": version, "fecha_corte": str(corte_usado) if corte_usado else None,
+        "version_modelo": version, "fecha_corte": str(corte) if corte else None,
         "efecto_motor": efecto_motor("proveedor", nivel),
     }
+
+
+def _redondear_montos(texto: str) -> str:
+    """'$3.649.775.220' → '≈ $3.600 millones': evita reidentificar al proveedor buscando el monto exacto en SECOP."""
+    def r(m: re.Match) -> str:
+        v = int(m.group(0)[1:].replace(".", ""))
+        if v >= 10**6:
+            millones = round(v / 10**6, -2 if v >= 10**9 else 0)
+            return "≈ $" + f"{millones:,.0f}".replace(",", ".") + " millones"
+        return m.group(0)
+    return re.sub(r"\$\d{1,3}(?:\.\d{3})+", r, texto)
+
+
+def proveedor_ejemplo(nivel: str) -> dict:
+    """Caso ANONIMIZADO para demos y video (no expone el NIT de un proveedor real).
+
+    ALTO: el de mayor percentil cuya explicación incluye historia corta o concentración en un contrato.
+    """
+    if nivel not in NIVELES_PROVEEDOR:
+        raise ValueError(f"nivel debe ser uno de {NIVELES_PROVEEDOR}")
+    tabla, meta = _tabla_proveedores()
+    filas = [dict(f, variables_atipicas=json.loads(f.get("variables_atipicas") or "[]")) for f in tabla.values()
+             if f["nivel"] == nivel]
+    if not filas:
+        raise ValueError(f"No hay proveedores con nivel {nivel}")
+    pct = lambda f: _num(f.get("percentil")) or 0.0  # noqa: E731
+    if nivel in ("ALTO", "MEDIO"):
+        preferidas = [f for f in filas if {"log_antiguedad_dias", "share_max_contrato"}
+                      & {v["variable"] for v in f["variables_atipicas"]}]
+        fila = max(preferidas or filas, key=pct)
+    elif nivel == "BAJO":
+        fila = min((f for f in filas if (_num(f["n_contratos"]) or 0) >= 5), key=pct, default=filas[0])
+    else:
+        fila = filas[0]
+    corte = date.fromisoformat(meta["fecha_corte"]) if meta.get("fecha_corte") else None
+    version = f"{meta.get('modelo', 'anomalias-proveedores')} {meta.get('version', 's/v')}"
+    avisos = ["Caso de demostración ANONIMIZADO: el NIT no se muestra.",
+              "Historial observado en contratos de emergencia (SECOP) y de Cali: no es el historial completo del proveedor."]
+    fila = {**fila, "explicacion": _redondear_montos(fila["explicacion"]),
+            "variables_atipicas": [{**v, "texto": _redondear_montos(v["texto"])} for v in fila["variables_atipicas"]]}
+    r = _formatear_proveedor(fila, f"anonimizado-{fila['huella_nit'][:8]}", corte, version, avisos)
+    r["valor_total"] = round(r["valor_total"], -8) if r["valor_total"] else r["valor_total"]   # ≈ cientos de millones
+    return r

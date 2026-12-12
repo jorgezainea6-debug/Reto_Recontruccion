@@ -21,6 +21,7 @@ const SECCIONES = [
       { href: "/laboratorio", label: "Laboratorio de Inteligencia", icono: "🔬" },
       { href: "/territorial", label: "Impacto Territorial", icono: "🗺️" },
       { href: "/auditoria", label: "Auditoría y Gobernanza", icono: "🔍" },
+      { href: "/demo", label: "Demo para el video", icono: "🎬" },
     ],
   },
 ];

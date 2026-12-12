@@ -63,3 +63,12 @@ def test_simular_con_modelos_nunca_bloquean():
 def test_laboratorio():
     assert cliente.get("/api/py/laboratorio/sobrecostos").json()["version"]
     assert cliente.get("/api/py/laboratorio/proveedores").json()["version"]
+
+
+def test_api_demo():
+    assert cliente.get("/api/py/impacto").json()["escala"]["contratos_analizados"] > 0
+    e = cliente.get("/api/py/evaluar/proveedor-ejemplo/alto").json()
+    assert e["nivel"] == "ALTO" and e["nit"].startswith("anonimizado-")
+    r = cliente.post("/api/py/evaluar/precio", json={"producto": "COLCHONETA SENCILLA", "cantidad": 450,
+                                                    "precio_unitario": 520000, "incluir_distribucion": True}).json()
+    assert r["distribucion_referencia"]["valores"]

@@ -106,3 +106,33 @@ def test_funciones_no_importan_librerias_pesadas():
               "evaluar_precio('ARROZ BLANCO 500 GR', 10, '76001', 2500); evaluar_proveedor('811016391'); "
               "assert not {'pandas', 'numpy', 'sklearn'} & set(sys.modules), sorted(sys.modules)")
     subprocess.run([sys.executable, "-c", codigo], check=True)
+
+
+# ------------------------------------------------------------------ punto 5: demo, video y agregados
+def test_distribucion_para_graficar():
+    r = evaluar_precio("COLCHONETA SENCILLA", 450, "76001", 520000, incluir_distribucion=True)
+    d = r["distribucion_referencia"]
+    assert len(d["valores"]) == len(d["percentiles"]) == 51 and d["valores"] == sorted(d["valores"])
+    assert r["veces_mediana"] == pytest.approx(r["precio_ofertado"] / r["precio_referencia"], rel=0.01)
+
+
+def test_proveedor_ejemplo_anonimizado():
+    from escudo.modelos.evaluacion import proveedor_ejemplo
+    e = proveedor_ejemplo("ALTO")
+    assert e["nit"].startswith("anonimizado-") and e["nivel"] == "ALTO"
+    textos = " ".join([e["explicacion"], *(v["texto"] for v in e["variables_atipicas"])])
+    import re
+    assert not re.search(r"\$\d{1,3}(?:\.\d{3}){2,}", textos)          # sin montos exactos reidentificables
+    with pytest.raises(ValueError):
+        proveedor_ejemplo("MUY_ALTO")
+
+
+def test_artefactos_agregados():
+    import json
+
+    from escudo.config import RAIZ
+    ref = RAIZ / "data" / "referencia"
+    impacto = json.loads((ref / "impacto.json").read_text(encoding="utf-8"))
+    assert impacto["escala"]["contratos_analizados"] > 0 and impacto["cali"]["compras_evaluadas"] > 0
+    ind = pd.read_csv(ref / "indicadores_region.csv", dtype={"cod_departamento": str})
+    assert ind["cod_departamento"].str.len().eq(2).all() and len(ind) == 33

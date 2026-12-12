@@ -12,6 +12,7 @@ huggingface_hub>=1.0      # registro y versionado de modelos
 plotly>=5.18
 pyarrow>=15          # parquet (data/processed/limpio)
 tabulate>=0.9        # tablas markdown del reporte de calidad
+matplotlib>=3.8      # imágenes para el video (scripts/graficas_video.py)
 requests>=2.31
 
 # Pruebas
