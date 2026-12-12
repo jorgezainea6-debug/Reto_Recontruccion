@@ -13,5 +13,23 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./sql/postgres:/docker-entrypoint-initdb.d:ro
 
+  # ClickHouse local para probar cargas antes de usar ClickHouse Cloud.
+  # Solo arranca con:  docker compose --profile analitica up -d clickhouse
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: escudo_clickhouse
+    profiles: ["analitica"]
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: escudo_local
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8123:8123"
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    volumes:
+      - chdata:/var/lib/clickhouse
+
 volumes:
   pgdata:
+  chdata:

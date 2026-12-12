@@ -122,6 +122,22 @@ TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py)
   falta TVEC "compras por ítem" (datos.gov.co), que Croma no ofrece. Los contratos SECOP alimentan el Modelo 2
   (anomalías de proveedores) y las sanciones son una señal de riesgo.
 
+## Ingeniería de datos (Persona 2)
+
+Fuentes, viabilidad y créditos: [docs/fuentes_datos.md](docs/fuentes_datos.md) ·
+Calidad antes/después (generado): [docs/calidad_datos.md](docs/calidad_datos.md)
+
+```bash
+python -m scripts.descargar_datos_abiertos todo   # TVEC + registro SECOP II (datos.gov.co, gratis)
+python -m scripts.enriquecer_rues --n 40          # RUES real para una muestra (10 créditos/NIT)
+python -m scripts.ingenieria_datos                # calidad + limpieza + homologación + IPC → data/processed/limpio/
+docker compose --profile analitica up -d clickhouse   # ClickHouse local (opcional, para probar)
+python -m scripts.init_clickhouse && python -m scripts.cargar_clickhouse
+```
+
+Librería de estandarización en [escudo/datos/](escudo/datos/): NIT con dígito de verificación, fechas,
+montos, UNSPSC, modalidades, texto con tildes rotas, DIVIPOLA y catálogo de productos con presentaciones.
+
 ## Versionado de modelos (Hugging Face Hub)
 
 Registro: [escudo/modelos/registro.py](escudo/modelos/registro.py). Un repo de HF por modelo

@@ -1,92 +1,125 @@
 -- =====================================================================
--- ESCUDO RECONSTRUCCIÓN · Esquema analítico (ClickHouse Cloud)
--- Históricos, características y resultados de modelos.
--- NO se usa para saldos ni transacciones presupuestales.
+-- ESCUDO RECONSTRUCCIÓN · Esquema analítico (ClickHouse)
+-- Históricos limpios, características y resultados de modelos.
+-- NO se usa para saldos ni transacciones presupuestales (eso es PostgreSQL).
+-- Se carga con: python -m scripts.ingenieria_datos && python -m scripts.cargar_clickhouse
 -- Responsable: Persona 2
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS escudo;
 
--- Precios históricos por ítem (SECOP II / TVEC) — insumo Modelo 1 (sobrecostos)
+-- Precios históricos por ítem (TVEC, datos.gov.co 3hdv-smhz + rgxm-mmea) — insumo Modelo 1
 CREATE TABLE IF NOT EXISTS escudo.precios_historicos
 (
-    fuente                LowCardinality(String),      -- 'SECOP_II' | 'TVEC'
-    id_origen             String,                      -- id del proceso / orden en la fuente
-    fecha                 Date,
-    entidad               String,
-    nit_proveedor         String,
-    proveedor             String,
-    producto_original     String,
-    producto_normalizado  LowCardinality(String),
-    codigo_unspsc         LowCardinality(String),
-    presentacion          String,
-    unidad_original       String,
-    unidad_normalizada    LowCardinality(String),
-    factor_conversion     Float64 DEFAULT 1,
-    cantidad              Float64,
-    precio_unitario       Float64,                     -- en unidad normalizada, pesos corrientes
-    precio_unitario_real  Float64,                     -- ajustado por IPC (pesos constantes)
-    departamento          LowCardinality(String),
-    municipio             String,
-    cod_dane              FixedString(5),
-    cargado_en            DateTime DEFAULT now()
+    fuente                 LowCardinality(String),
+    id_origen              String,                      -- orden de compra TVEC
+    fecha                  Date,
+    entidad                String,
+    entidad_nit            String,
+    nit_proveedor          String,
+    proveedor              String,
+    producto_original      String,
+    producto_normalizado   LowCardinality(String),     -- código del catálogo (escudo/datos/productos.py)
+    rubro                  LowCardinality(String),     -- AGUA | ALIM | ALBER | SALUD | LOGIS
+    unidad_original        LowCardinality(String),
+    unidad_base            LowCardinality(String),     -- L | KG | UND
+    variante_catalogo      String,                      -- ítem de acuerdo marco (AYS:…, COV:…) o vacío
+    grupo_comparacion      LowCardinality(String),     -- variante o MERCADO_ABIERTO
+    unidad_comparacion     LowCardinality(String),     -- L | KG | UND | UND_CATALOGO
+    factor_conversion      Nullable(Float64),           -- unidades base por unidad facturada
+    regla_presentacion     LowCardinality(String),
+    cantidad               Nullable(Float64),
+    precio_unitario        Nullable(Float64),           -- COP corrientes por unidad facturada
+    precio_base            Nullable(Float64),           -- COP corrientes por unidad de comparación
+    precio_base_real       Nullable(Float64),           -- COP constantes (IPC) por unidad de comparación
+    departamento           String,
+    cod_departamento       String,
+    municipio              String,
+    cod_dane               String,
+    valido_para_referencia UInt8,
+    posible_error_unidad   UInt8,
+    cargado_en             DateTime DEFAULT now()
 )
 ENGINE = MergeTree
-PARTITION BY toYYYYMM(fecha)
-ORDER BY (codigo_unspsc, producto_normalizado, fecha);
+PARTITION BY toYear(fecha)
+ORDER BY (producto_normalizado, grupo_comparacion, fecha);
 
--- IPC mensual (BanRep vía Croma, base dic/2018=100) para deflactar precios
+-- Referencia estadística de precios por grupo comparable (Modelo 1 · IQR)
+CREATE TABLE IF NOT EXISTS escudo.referencia_precios
+(
+    producto           LowCardinality(String),
+    grupo_comparacion  LowCardinality(String),
+    unidad             LowCardinality(String),
+    rubro              LowCardinality(String),
+    n                  UInt32,
+    desde              Date,
+    hasta              Date,
+    mediana            Float64,
+    q1                 Float64,
+    q3                 Float64,
+    p95                Float64,
+    iqr                Float64,
+    limite_superior    Float64,
+    cargado_en         DateTime DEFAULT now()
+)
+ENGINE = ReplacingMergeTree(cargado_en)
+ORDER BY (producto, grupo_comparacion, unidad);
+
+-- IPC mensual (BanRep vía Croma, base dic/2018=100)
 CREATE TABLE IF NOT EXISTS escudo.ipc
 (
-    periodo        Date,      -- primer día del mes
+    periodo        Date,
     ipc_total      Float64,
     ipc_alimentos  Nullable(Float64)
 )
 ENGINE = ReplacingMergeTree
 ORDER BY periodo;
 
--- Histórico contractual por proveedor — insumo Modelo 2 (anomalías)
--- Fuente: SECOP I/II vía Croma (scripts/descargar_croma.py secop)
+-- Contratos SECOP I/II de emergencia (vía Croma), estandarizados — insumo Modelo 2
 CREATE TABLE IF NOT EXISTS escudo.contratos_proveedor
 (
-    fuente               LowCardinality(String),      -- 'SECOP_I' | 'SECOP_II'
-    id_contrato          String,
-    id_proceso           String,
-    nit_proveedor        String,
-    proveedor            String,
-    tipo_doc_proveedor   LowCardinality(String),
-    proveedor_es_pyme    Nullable(UInt8),
-    proveedor_tamano     LowCardinality(String),
-    doc_representante    String,
-    entidad              String,
-    entidad_nit          String,
-    entidad_orden        LowCardinality(String),
-    sector               LowCardinality(String),
-    departamento         LowCardinality(String),
-    municipio            String,
-    objeto               String,
-    codigo_unspsc        LowCardinality(String),
-    tipo_contrato        LowCardinality(String),
-    modalidad            LowCardinality(String),
-    justificacion_modalidad String,
-    estado               LowCardinality(String),
-    fecha_firma          Nullable(Date),
-    fecha_inicio         Nullable(Date),
-    fecha_fin            Nullable(Date),
-    duracion_dias        Nullable(Int32),
-    dias_adicionados     Nullable(Int32),
-    valor                Float64,
-    valor_adiciones      Float64,
-    valor_total          Float64,
-    valor_pagado         Float64,
-    consultas            Array(String),                -- búsquedas que lo trajeron
-    url                  String,
-    cargado_en           DateTime DEFAULT now()
+    id_contrato            String,
+    plataforma             LowCardinality(String),
+    nit_proveedor          String,
+    dv_proveedor           String,
+    proveedor              String,
+    entidad_nit            String,
+    entidad                String,
+    doc_representante      String,
+    proveedor_es_pyme      Nullable(UInt8),
+    proveedor_tamano       LowCardinality(String),
+    objeto                 String,
+    modalidad_original     String,
+    modalidad              LowCardinality(String),     -- homologada
+    tipo_contrato          LowCardinality(String),
+    estado                 LowCardinality(String),
+    unspsc_segmento        LowCardinality(String),
+    unspsc_familia         LowCardinality(String),
+    unspsc_clase           LowCardinality(String),
+    unspsc_producto        String,
+    fecha_firma            Nullable(Date),
+    fecha_inicio           Nullable(Date),
+    fecha_fin              Nullable(Date),
+    valor                  Nullable(Float64),
+    valor_adiciones        Nullable(Float64),
+    valor_total            Nullable(Float64),
+    valor_pagado           Nullable(Float64),
+    duracion_dias          Nullable(Float64),
+    departamento_original  String,
+    municipio_original     String,
+    cod_dane               String,
+    cod_departamento       String,
+    valor_real             Nullable(Float64),           -- COP constantes (IPC total)
+    consultas              String,
+    url                    String,
+    posible_duplicado      UInt8,
+    fechas_inconsistentes  UInt8,
+    cargado_en             DateTime DEFAULT now()
 )
 ENGINE = ReplacingMergeTree(cargado_en)
 ORDER BY (nit_proveedor, id_contrato);
 
--- Multas y sanciones a contratistas (SECOP vía Croma) — señal de riesgo del Modelo 2
+-- Multas y sanciones a contratistas (SECOP vía Croma) — señal de riesgo / validación Modelo 2
 CREATE TABLE IF NOT EXISTS escudo.sanciones_proveedor
 (
     id                 String,
@@ -94,18 +127,56 @@ CREATE TABLE IF NOT EXISTS escudo.sanciones_proveedor
     proveedor          String,
     entidad            String,
     entidad_nit        String,
-    municipio          String,
+    municipio_original String,
     resolucion         String,
     numero_contrato    String,
-    valor              Float64,
+    valor              Nullable(Float64),
     fecha_publicacion  Nullable(Date),
     fecha_firmeza      Nullable(Date),
-    anio               Nullable(UInt16),
+    anio               Nullable(Float64),
     url                String,
+    cod_dane           String,
     cargado_en         DateTime DEFAULT now()
 )
 ENGINE = ReplacingMergeTree(cargado_en)
 ORDER BY (nit_proveedor, id);
+
+-- Dimensión de proveedores: SECOP + TVEC + registro SECOP II + RUES (muestra) + sanciones
+CREATE TABLE IF NOT EXISTS escudo.proveedores
+(
+    nit_proveedor              String,
+    proveedor                  String,
+    n_contratos_secop          Nullable(Float64),
+    valor_real_secop           Nullable(Float64),
+    es_pyme_secop              Nullable(UInt8),
+    n_items_tvec               Nullable(Float64),
+    fecha_registro_secop       Nullable(Date),
+    antiguedad_secop_anios     Nullable(Float64),
+    tipo_empresa               String,
+    es_pyme                    Nullable(UInt8),
+    categoria_principal        String,
+    rues_encontrado            Nullable(UInt8),
+    rues_razon_social_rues     String,
+    rues_estado_matricula      String,
+    rues_fecha_matricula       String,
+    rues_antiguedad_anios      Nullable(Float64),
+    rues_ultimo_anio_renovado  Nullable(Float64),
+    rues_renovacion_al_dia     Nullable(UInt8),
+    rues_organizacion_juridica String,
+    rues_tipo_sociedad         String,
+    rues_ciiu_principal        String,
+    rues_ciiu_descripcion      String,
+    rues_camara                String,
+    rues_fecha_cancelacion     String,
+    rues_anio_financiero       Nullable(Float64),
+    rues_activos_totales       Nullable(Float64),
+    rues_ingresos_ordinarios   Nullable(Float64),
+    rues_fuente                LowCardinality(String),  -- 'RUES (vía Croma)' | 'NO CONSULTADO'
+    sancionado_secop           UInt8,
+    cargado_en                 DateTime DEFAULT now()
+)
+ENGINE = ReplacingMergeTree(cargado_en)
+ORDER BY nit_proveedor;
 
 -- Base municipal DANE (CNPV 2018 + IPM) — insumo Modelo 3 (prioridad territorial)
 CREATE TABLE IF NOT EXISTS escudo.municipios_dane
@@ -129,7 +200,7 @@ ORDER BY cod_dane;
 CREATE TABLE IF NOT EXISTS escudo.resultados_modelos
 (
     ts              DateTime DEFAULT now(),
-    modelo          LowCardinality(String),           -- 'sobrecostos_iqr', 'anomalias_proveedor', ...
+    modelo          LowCardinality(String),           -- 'anomalias-proveedores', 'sobrecostos-iqr', …
     version_modelo  LowCardinality(String),
     entidad         LowCardinality(String),           -- 'asignacion' | 'proveedor' | 'municipio'
     entidad_id      String,
