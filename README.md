@@ -43,10 +43,11 @@ escudo/
   db/clickhouse.py         # Cliente ClickHouse Cloud
   presupuesto/motor.py     # Topes, saldos, estados y decisión ELEGIBLE/REVISION/BLOQUEADA
   modelos/sobrecostos.py   # Modelo 1 (IQR, sin numpy para correr en Vercel)
+  fuentes/croma.py         # Cliente API Croma (descargas offline)
   territorial/             # Índices de prioridad / equidad
 sql/postgres/              # 001_schema.sql (tablas + vistas de saldo), 002_seed.sql (demo)
 sql/clickhouse/            # 001_schema.sql
-scripts/                   # init_postgres, init_clickhouse, cargar_secop, cargar_dane
+scripts/                   # init_*, descargar_croma, cargar_dane, cargar_clickhouse
 tests/                     # pytest (motor + API)
 vercel.json, .vercelignore # Configuración de despliegue
 ```
@@ -91,11 +92,35 @@ npm run dev        # Next.js en :3000 + FastAPI en :8001
 | Persona | Primera tarea | Resultado necesario | Dónde trabajar |
 |---|---|---|---|
 | **1** | Configurar PostgreSQL y definir las tablas | Motor presupuestal listo para programar | `sql/postgres/`, `escudo/db/postgres.py`, `escudo/presupuesto/`, `escudo/api/rutas/presupuesto.py`, páginas actores, rubros, asignaciones, facturas |
-| **2** | Conectar ClickHouse y conseguir SECOP/TVEC | Datos históricos disponibles para los modelos | `sql/clickhouse/`, `escudo/db/clickhouse.py`, `scripts/cargar_secop.py`, `escudo/modelos/`, `notebooks/`, página laboratorio |
+| **2** | Conectar ClickHouse y conseguir SECOP/TVEC | Datos históricos disponibles para los modelos | `sql/clickhouse/`, `escudo/db/clickhouse.py`, `escudo/fuentes/`, `scripts/descargar_croma.py`, `escudo/modelos/`, `notebooks/`, página laboratorio |
 | **3** | Crear la interfaz Next.js y obtener información municipal DANE | Plataforma navegable y base territorial | `app/`, `components/`, `lib/`, `scripts/cargar_dane.py`, `escudo/api/rutas/territorial.py`, páginas inicio y territorial |
 
 Flujo para un módulo nuevo: endpoint en `escudo/api/rutas/*.py` → tipo en `lib/tipos.ts` →
 página en `app/<modulo>/page.tsx` con `useApi(...)`.
+
+## Parte analítica: datos vía Croma (Persona 2)
+
+[Croma](https://docs.usecroma.com) da acceso tipado a fuentes públicas de Colombia (SECOP, DANE, BanRep,
+TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py). Clave en `.env` → `CROMA_API_KEY`
+(clave de organización; **nunca** subirla al repo).
+
+| Comando | Fuente (endpoint Croma) | Salida | Créditos aprox. |
+|---|---|---|---|
+| `python -m scripts.descargar_croma territorial` | DANE censo 2018 + IPM municipal (`/co/dane/*`) | `data/referencia/municipios_dane.csv` (versionado) | ~66 |
+| `python -m scripts.descargar_croma ipc` | BanRep IPC total y alimentos (`/co/banrep/series`) | `data/referencia/ipc_banrep.csv` (versionado) | 2 |
+| `python -m scripts.descargar_croma secop` | Contratos SECOP I/II de emergencia (`/co/secop/contracts-search`) | `data/processed/secop_contratos_emergencia.csv` | ≤ tope |
+| `python -m scripts.descargar_croma sanciones` | Multas y sanciones SECOP (`/co/secop/sanctions-search`) | `data/raw/croma/secop_sanciones.jsonl` | ≤ tope |
+
+- Endpoints *dataset* = **1 crédito** por página; *live* (RUES, web search…) = 10. Cada ejecución tiene tope
+  `--max-creditos` (por defecto 500). La cuenta tiene 20.000 créditos/mes: **no repetir descargas sin necesidad**.
+- Las búsquedas de Croma devuelven máx. 1.000 filas: el script parte por departamento / año.
+- Después de descargar:
+  - `python -m scripts.cargar_dane` → municipios reales en PostgreSQL (conserva marcas de datos sintéticos).
+  - `python -m scripts.init_clickhouse && python -m scripts.cargar_clickhouse` → tablas analíticas
+    (`--dry-run` para probar sin credenciales).
+- **Limitación conocida**: SECOP no trae cantidad ni precio unitario por ítem. Para el Modelo 1 (sobrecostos) hace
+  falta TVEC "compras por ítem" (datos.gov.co), que Croma no ofrece. Los contratos SECOP alimentan el Modelo 2
+  (anomalías de proveedores) y las sanciones son una señal de riesgo.
 
 ## Reglas de trabajo
 
