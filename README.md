@@ -122,6 +122,35 @@ TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py)
   falta TVEC "compras por ítem" (datos.gov.co), que Croma no ofrece. Los contratos SECOP alimentan el Modelo 2
   (anomalías de proveedores) y las sanciones son una señal de riesgo.
 
+## Versionado de modelos (Hugging Face Hub)
+
+Registro: [escudo/modelos/registro.py](escudo/modelos/registro.py). Un repo de HF por modelo
+(`<HF_NAMESPACE>/escudo-<nombre>`); cada versión es un commit con tag `vX.Y.Z` que contiene
+`model.joblib`, `metadata.json` (métricas, datos con sha256, entorno, commit de git) y `README.md` (model card).
+
+| Modelo | Repo | Versión |
+|---|---|---|
+| Modelo 2 · Anomalías de proveedores | `escudo-anomalias-proveedores` | v0.1.0 (línea base) |
+
+Flujo para una nueva versión:
+
+```bash
+hf auth login                      # una vez por persona (token con permiso de escritura)
+git commit ...                     # 1. el código del modelo SIEMPRE commiteado antes de entrenar
+python -m scripts.entrenar_anomalias --version v0.2.0             # 2. entrenar y revisar métricas
+python -m scripts.entrenar_anomalias --version v0.2.0 --sobrescribir --publicar   # 3. publicar
+```
+
+```python
+from escudo.modelos.registro import cargar_modelo
+modelo, ficha = cargar_modelo("anomalias-proveedores", version="v0.1.0")   # o "latest"
+```
+
+- Las versiones publicadas son **inmutables**: para cambiar algo se publica una versión nueva.
+- La API de Vercel **no** carga modelos: se publican los scores (p. ej. `proveedores.score_anomalia`)
+  y la versión usada se registra en `auditoria.version_modelo`.
+- `joblib` usa pickle: cargar solo modelos de los repos del equipo.
+
 ## Reglas de trabajo
 
 - **Ramas**: `p1/<tema>`, `p2/<tema>`, `p3/<tema>` → Pull Request a `main`. No hacer push directo a `main`.
