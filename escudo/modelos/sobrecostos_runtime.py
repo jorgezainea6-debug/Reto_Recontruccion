@@ -6,7 +6,7 @@ Usa los artefactos precalculados por `scripts.entrenar_sobrecostos` en data/refe
   - ipc_banrep.csv                IPC para llevar el precio a pesos constantes
   - modelo1_resumen.json          versión y métricas
 
-Política C: alerta IQR → REVISION obligatoria; Gradient Boosting → aviso informativo.
+La función pública de evaluación es `escudo.modelos.evaluacion.evaluar_precio`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
-from escudo.datos.productos import POR_CODIGO, clasificar, factor_presentacion, variante_catalogo
 
 DIR_REF = Path(__file__).resolve().parent.parent.parent / "data" / "referencia"
 
@@ -71,65 +70,33 @@ def factor_ipc(fecha: date, rubro: str) -> float:
     return ipc[base][serie] / ipc[mes][serie]
 
 
-def referencia(producto: str, grupo: str, unidad: str, cod_dane: str | None) -> tuple[str | None, dict | None]:
+def referencia(producto: str, grupo: str, unidad: str, region: str | None,
+               min_n: int = 0) -> tuple[str | None, dict | None, int]:
+    """Referencia más local con al menos `min_n` compras (municipio → departamento → nacional).
+
+    `region` = código DANE de municipio (5 dígitos) o departamento (2). Devuelve (nivel, ref, n_max) donde
+    n_max es el mayor número de compras comparables disponible en cualquier nivel (para explicar la falta).
+    """
     refs = _referencias()
-    dpto = cod_dane[:2] if cod_dane else None
-    for nivel, territorio in (("municipio", cod_dane), ("departamento", dpto), ("nacional", "CO")):
+    mpio = region if region and len(region) == 5 else None
+    dpto = region[:2] if region else None
+    n_max = 0
+    for nivel, territorio in (("municipio", mpio), ("departamento", dpto), ("nacional", "CO")):
         if territorio and (r := refs.get((nivel, territorio, producto, grupo, unidad))):
-            return nivel, r
-    return None, None
+            n_max = max(n_max, int(r["n"]))
+            if r["n"] >= min_n:
+                return nivel, r, n_max
+    return None, None, n_max
 
 
-def cuantiles_gb(producto: str, grupo: str, unidad: str, cod_dane: str | None, cantidad: float,
+def cuantiles_gb(producto: str, grupo: str, unidad: str, region: str | None, cantidad: float,
                  municipio_foco: str = "76001") -> tuple[float, float] | None:
     tabla = _gb()
-    dpto = cod_dane[:2] if cod_dane else None
-    foco = int(bool(cod_dane) and cod_dane == municipio_foco)
+    dpto = region[:2] if region else None
+    foco = int(bool(region) and region == municipio_foco)
     for k in ((producto, grupo, unidad, dpto, foco), (producto, grupo, unidad, dpto, 0), (producto, grupo, unidad, "*", 0)):
         if filas := tabla.get(k):
             objetivo = math.log1p(max(cantidad, 0))
             _, p50, p95 = min(filas, key=lambda x: abs(math.log1p(x[0]) - objetivo))
             return p50, p95
     return None
-
-
-# ---------------------------------------------------------------------------- evaluación
-def evaluar_compra(descripcion: str, unidad_medida: str, cantidad: float, precio_unitario: float,
-                   cod_dane: str | None = None, fecha: date | None = None) -> dict:
-    """Evalúa un precio ofertado. Devuelve un dict serializable (incluye motivo si no es evaluable)."""
-    fecha = fecha or date.today()
-    meta = resumen()
-    base = {"modelo": meta.get("modelo", "sobrecostos-precios"), "version": meta.get("version"),
-            "evaluable": False, "alerta_iqr": False, "aviso_gb": False}
-    producto = clasificar(descripcion)
-    if not producto:
-        return {**base, "motivo": "Producto fuera del catálogo de emergencia (no hay compras comparables)"}
-    p = POR_CODIGO[producto]
-    factor, regla = factor_presentacion(descripcion, unidad_medida, p.unidad_base)
-    variante = variante_catalogo(descripcion)
-    grupo = variante or "MERCADO_ABIERTO"
-    unidad = "UND_CATALOGO" if regla == "acuerdo_marco_xN" and p.unidad_base in ("L", "KG") else p.unidad_base
-    info = {**base, "producto": producto, "producto_nombre": p.nombre, "rubro": p.rubro,
-            "grupo_comparacion": grupo, "unidad_comparacion": unidad, "regla_presentacion": regla}
-    if not factor or precio_unitario <= 0 or cantidad <= 0:
-        return {**info, "motivo": f"No se pudo determinar la presentación ({regla}); indique volumen/peso o paquete"}
-
-    precio_base = precio_unitario / factor
-    precio_real = precio_base * factor_ipc(fecha, p.rubro)
-    nivel, ref = referencia(producto, grupo, unidad, cod_dane)
-    if not ref:
-        return {**info, "precio_base": round(precio_base, 2), "precio_base_real": round(precio_real, 2),
-                "motivo": "Sin compras comparables suficientes (≥ 8) para este grupo"}
-    alerta = precio_real > ref["limite_superior"]
-    gb = cuantiles_gb(producto, grupo, unidad, cod_dane, cantidad * factor)
-    aviso = bool(gb and precio_real > gb[1])
-    return {
-        **info, "evaluable": True,
-        "factor_conversion": factor, "precio_base": round(precio_base, 2), "precio_base_real": round(precio_real, 2),
-        "nivel_referencia": nivel, "n_referencia": int(ref["n"]), "mediana_ref": round(ref["mediana"], 2),
-        "q3_ref": round(ref["q3"], 2), "limite_iqr": round(ref["limite_superior"], 2),
-        "sobrecosto_vs_mediana_pct": round((precio_real / ref["mediana"] - 1) * 100, 1),
-        "alerta_iqr": alerta,
-        "gb_p50": round(gb[0], 2) if gb else None, "gb_p95": round(gb[1], 2) if gb else None,
-        "aviso_gb": aviso and not alerta,
-    }

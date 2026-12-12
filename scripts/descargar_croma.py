@@ -171,7 +171,7 @@ def secop(c: Croma) -> None:
     df = pd.DataFrame(filas)
     df = df[[col for col in COLUMNAS_CONTRATOS if col in df.columns] + ["consultas"]]
     df["consultas"] = df["consultas"].map(lambda x: "|".join(x))
-    _guardar_csv(df, DIR_DATOS_PROC / "secop_contratos_emergencia.csv")
+    log.info("contratos: %s columnas (la limpieza la hace scripts.ingenieria_datos)", df.shape[1])
 
 
 # --------------------------------------------------------------------------- sanciones
@@ -185,7 +185,7 @@ def sanciones(c: Croma) -> None:
         log.warning("%s — se guarda lo descargado", e)
     datos = list(filas.values())
     _guardar_jsonl("secop_sanciones", datos)
-    _guardar_csv(pd.json_normalize(datos), DIR_DATOS_PROC / "secop_sanciones.csv")
+    # la limpieza la hace scripts.ingenieria_datos desde el jsonl crudo
 
 
 TAREAS = {"territorial": territorial, "ipc": ipc, "secop": secop, "sanciones": sanciones}

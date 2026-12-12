@@ -15,6 +15,26 @@ Documento de referencia de la ingeniería de datos (Persona 2). Las métricas de
 | Firecrawl (opcional) | Precios comerciales complementarios | ⏸ No usado | Sin clave. Equivalente disponible: Croma `/global/extract/json` (10 créditos/página) |
 | DANE (adicional) | Población y vulnerabilidad territorial | ✅ Viable | Croma `/co/dane/census-municipalities` y `/co/dane/municipal-ipm` (1.122 municipios) |
 
+## Contratos de Cali (alcance del estudio)
+- **SECOP II** (datos.gov.co `jbjy-vk9h`) y **SECOP I** (`f789-7hwg`), filtrados a entidades de Cali, años de estudio y
+  palabras de emergencia: 5.168 y 1.814 contratos (gratis). El SECOP I de datos.gov.co solo trae cargas desde 2018.
+- **2010–2011:** Croma `contracts-search` (Valle del Cauca, filtro Cali): 56 contratos, 16 créditos.
+- **Minimización:** se eliminan números de cuenta bancaria, banco, direcciones, datos de supervisores, ordenadores
+  y contactos del representante legal antes de guardar en `data/raw/cali/`.
+
+## Registro de transformaciones (raw → processed)
+`python -m scripts.preprocess` regenera `data/processed/limpio/` solo desde `data/raw/`, sin pasos manuales:
+1. Unión de contratos (Croma nacional + Cali) en un esquema común; deduplicación por `contract_id` de SECOP II.
+2. NIT sin puntos ni dígito de verificación (DV validado con módulo 11); fechas fuera de 2000–hoy → nulas; montos a COP.
+3. Centinelas («No definido», «No Aplica», …) → nulos; tildes rotas reparadas.
+4. Modalidades homologadas (23 → 8); UNSPSC en segmento, familia, clase y producto.
+5. Departamentos y municipios homologados a DIVIPOLA.
+6. TVEC: duplicados exactos eliminados; producto por reglas de texto; presentación → factor a unidad base; ítems de
+   acuerdo marco con precio por N unidades; precio ≤ 0, sin presentación o con posible error de unidad (> 20× o
+   < 1/20 de la mediana) → no comparables.
+7. Ajuste por IPC a pesos constantes del último mes disponible (alimentos con IPC de alimentos).
+8. Dimensión de proveedores: registro SECOP II, RUES (desde `data/raw/croma/rues/*.json`) y sanciones.
+
 ## Detalle por fuente
 
 ### 1. SECOP I/II — contratos de emergencia

@@ -17,8 +17,8 @@ const METRICAS: [string, string, (v: number) => string][] = [
 ];
 
 const COLUMNAS_PERIODO: [string, string, "num" | "cop" | "txt"][] = [
-  ["periodo", "Periodo", "txt"], ["compras", "Compras", "num"], ["con_referencia", "Con referencia", "num"],
-  ["alertas_iqr", "Alertas IQR", "num"], ["alertas_gb", "Avisos GB", "num"], ["consenso", "Ambos", "num"],
+  ["periodo", "Periodo", "txt"], ["compras", "Compras", "num"], ["atencion", "Atención", "num"],
+  ["riesgo_alto", "Riesgo alto", "num"], ["critico", "Crítico", "num"], ["evidencia_insuficiente", "Evid. insuficiente", "num"],
   ["valor_compras_cop", "Valor compras", "cop"], ["exceso_estimado_cop", "Exceso estimado", "cop"],
 ];
 
@@ -55,15 +55,15 @@ export default function LaboratorioSobrecostos() {
 
   const curva = useMemo(() => {
     if (!d) return [];
-    const x = d.inyeccion.map((f) => (f.factor === 1 ? "Precio real" : `+${Math.round((f.factor - 1) * 100)} %`));
-    const serie = (nombre: string, clave: "deteccion_iqr" | "deteccion_gb", color: string) => ({
+    const x = d.inyeccion.map((f) => (f.factor === 1 ? "Precio observado" : `+${Math.round((f.factor - 1) * 100)} %`));
+    const serie = (nombre: string, clave: "marcada" | "revision", color: string) => ({
       type: "scatter" as const, mode: "lines+markers" as const, name: nombre, x,
       y: d.inyeccion.map((f) => f[clave] * 100),
       line: { color, width: 2 }, marker: { color, size: 9, line: { color: "#ffffff", width: 2 } },
       hovertemplate: `${nombre}<br>%{x}: %{y:.0f} % detectado<extra></extra>`,
     });
-    return [serie("IQR (revisión obligatoria)", "deteccion_iqr", SERIES[0]),
-            serie("Gradient Boosting (aviso)", "deteccion_gb", SERIES[1])];
+    return [serie("Marcada (ATENCIÓN o más)", "marcada", SERIES[0]),
+            serie("A revisión (RIESGO ALTO / CRÍTICO)", "revision", SERIES[1])];
   }, [d]);
 
   if (!d) return <Aviso error={error} cargando={cargando} />;
@@ -84,19 +84,27 @@ export default function LaboratorioSobrecostos() {
         <ol className="list-decimal pl-5 text-sm space-y-1 text-texto">
           <li>Precio por unidad base (litro, kilo, unidad o ítem de catálogo) llevado a pesos constantes con el IPC.</li>
           <li>Comparación con compras públicas del mismo producto y presentación (TVEC), primero de Cali; si hay menos de 8, del Valle del Cauca; si no, nacionales.</li>
-          <li><b>IQR:</b> alerta si el precio supera Q3 + 1,5 × IQR → la asignación pasa a <b>REVISIÓN</b>.</li>
-          <li><b>Gradient Boosting cuantílico</b> (P05/P50/P95): aviso informativo si el precio supera el P95 esperado.</li>
+          <li><b>RIESGO ALTO / CRÍTICO:</b> precio sobre Q3 + 1,5 × IQR (crítico si además ≥ 3 veces la mediana) → <b>REVISIÓN</b>.</li>
+          <li><b>ATENCIÓN:</b> precio sobre el P95 del Gradient Boosting cuantílico → aviso informativo.</li>
+          <li><b>EVIDENCIA INSUFICIENTE:</b> menos de 30 compras comparables → revisión, sin bloquear.</li>
         </ol>
       </Tarjeta>
 
-      <Tarjeta titulo="¿Cuántos sobrecostos detecta? (precios reales de Cali inflados artificialmente)">
+      <Tarjeta titulo="Validación sintética: ¿cuántos sobrecostos simulados recibe una señal? (prueba 2025–2026)">
         <Grafico data={curva} alto={300}
           layout={{ yaxis: { title: { text: "% de compras detectadas" }, range: [0, 100], ticksuffix: " %" },
                     xaxis: { title: { text: "Sobrecosto simulado" } }, hovermode: "x unified" }} />
         <p className="text-xs text-texto-2">
-          “Precio real” = tasa de alerta sobre las compras observadas. El IQR es conservador (pocas alertas, baja
-          detección); Gradient Boosting es más sensible y por eso se usa como aviso, no como bloqueo.
+          <b>Validación sintética, no desempeño real.</b> Entrena con compras anteriores a 2025 y prueba con 2025–2026,
+          inflando los precios. ATENCIÓN (aviso) usa el P95 del Gradient Boosting; la revisión obligatoria usa el límite IQR.
         </p>
+      </Tarjeta>
+
+      <Tarjeta titulo="Sensibilidad de la regla ATENCIÓN (validación sintética: % de compras marcadas)">
+        <TablaSimple filas={d.sensibilidad_atencion.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) =>
+          [k, typeof v === "number" ? `${(v * 100).toFixed(1)} %` : v])))}
+          columnas={Object.keys(d.sensibilidad_atencion[0] ?? {}).map((k) => [k, k === "regla_atencion" ? "Regla" : k, "txt"])} />
+        <p className="mt-2 text-xs text-texto-2">Se eligió el P95 del Gradient Boosting: menos marcas sobre precios normales y mejor aumento al inflar el precio.</p>
       </Tarjeta>
 
       <Tarjeta titulo="Validación temporal (entrena con compras antes de 2025, evalúa 2025–2026)">

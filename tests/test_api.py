@@ -38,22 +38,28 @@ def test_simular_valida_entrada():
     assert r.status_code == 422
 
 
-def test_evaluar_sobrecosto():
-    r = cliente.post("/api/py/sobrecostos/evaluar", json={"producto": "ARROZ BLANCO 500 GR", "cantidad": 100,
-                                                         "precio_unitario": 20000, "cod_dane": "76001"})
-    assert r.status_code == 200 and r.json()["alerta_iqr"] is True
+def test_api_evaluar_precio_y_proveedor():
+    r = cliente.post("/api/py/evaluar/precio", json={"producto": "ARROZ BLANCO 500 GR", "cantidad": 100,
+                                                    "precio_unitario": 20000, "region": "76001"})
+    assert r.status_code == 200 and r.json()["estado"] == "CRITICO"
+    assert cliente.post("/api/py/evaluar/precio", json={"producto": "AR", "cantidad": 1, "precio_unitario": 1}).status_code == 422
+    p = cliente.get("/api/py/evaluar/proveedor/900999999")
+    assert p.status_code == 200 and p.json()["nivel"] == "HISTORIAL_INSUFICIENTE"
+    assert cliente.get("/api/py/evaluar/proveedor/12").status_code == 422
 
 
-def test_simular_con_producto_aplica_politica_c():
+def test_simular_con_modelos_nunca_bloquean():
     holgado = {**BASE, "saldo_global": 1e9, "saldo_rubro": 1e8, "saldo_actor": 1e8, "cupo_disponible_proveedor": 1e8}
     caro = cliente.post("/api/py/asignaciones/simular",
                         json={**holgado, "producto": "ARROZ BLANCO 500 GR", "precio_unitario": 20000}).json()
-    assert caro["decision"] == "REVISION" and any("IQR" in a for a in caro["alertas"])
+    assert caro["decision"] == "REVISION" and any("Modelo 1" in a for a in caro["alertas"])
     normal = cliente.post("/api/py/asignaciones/simular",
                           json={**holgado, "producto": "ARROZ BLANCO 500 GR", "precio_unitario": 2200}).json()
-    assert normal["decision"] == "ELEGIBLE" and normal["sobrecosto"]["evaluable"]
+    assert normal["decision"] == "ELEGIBLE" and normal["precio"]["estado"] == "NORMAL"
+    sin_historial = cliente.post("/api/py/asignaciones/simular", json={**holgado, "nit_proveedor": "900999999"}).json()
+    assert sin_historial["decision"] == "ELEGIBLE" and sin_historial["avisos"]       # aviso, no revisión
 
 
-def test_laboratorio_sobrecostos():
-    r = cliente.get("/api/py/laboratorio/sobrecostos")
-    assert r.status_code == 200 and r.json()["version"] and r.json()["inyeccion"]
+def test_laboratorio():
+    assert cliente.get("/api/py/laboratorio/sobrecostos").json()["version"]
+    assert cliente.get("/api/py/laboratorio/proveedores").json()["version"]

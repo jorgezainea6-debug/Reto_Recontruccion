@@ -1,16 +1,19 @@
 """Ingeniería de datos: calidad, limpieza, estandarización, homologación y ajuste por IPC.
 
 Entradas (descargadas con scripts.descargar_croma / descargar_datos_abiertos / enriquecer_rues):
-    data/processed/secop_contratos_emergencia.csv · data/raw/croma/secop_sanciones.jsonl
+    data/raw/croma/secop_contratos_emergencia.jsonl · data/raw/croma/secop_sanciones.jsonl
+    data/raw/cali/*.csv (contratos de emergencia de Cali)
     data/raw/tvec/tvec_items.csv · data/raw/tvec/tvec_ordenes.csv
-    data/raw/secop/proveedores_registrados.csv · data/processed/proveedores_rues.csv
+    data/raw/secop/proveedores_registrados.csv · data/raw/croma/rues/*.json
     data/referencia/municipios_dane.csv · data/referencia/ipc_banrep.csv
 Salidas:
     data/processed/limpio/*.parquet         tablas limpias listas para ClickHouse y modelos
     data/processed/limpio/calidad.json      métricas de calidad antes/después
     docs/calidad_datos.md                   reporte de calidad (generado)
 
-    python -m scripts.ingenieria_datos
+    python -m scripts.ingenieria_datos      (alias: python -m scripts.preprocess)
+
+processed/ se regenera SOLO desde raw/: no hay pasos manuales.
 """
 
 from __future__ import annotations
@@ -83,8 +86,65 @@ class Deflactor:
 
 
 # =============================================================================== SECOP
+_CALI_II = {  # datos.gov.co jbjy-vk9h → esquema Croma
+    "id_contrato": "id", "proceso_de_compra": "process_id", "nombre_entidad": "entity", "nit_entidad": "entity_nit",
+    "departamento": "entity_department", "ciudad": "entity_city", "orden": "entity_order", "sector": "entity_sector",
+    "documento_proveedor": "provider_document", "proveedor_adjudicado": "provider", "es_pyme": "provider_is_sme",
+    "objeto_del_contrato": "object", "codigo_de_categoria_principal": "unspsc_code", "tipo_de_contrato": "contract_type",
+    "modalidad_de_contratacion": "modality", "justificacion_modalidad_de": "modality_justification",
+    "estado_contrato": "status", "valor_del_contrato": "value", "valor_pagado": "paid_value",
+    "fecha_de_firma": "sign_date", "fecha_de_inicio_del_contrato": "start_date", "fecha_de_fin_del_contrato": "end_date",
+    "urlproceso": "url",
+}
+_CALI_I = {  # datos.gov.co f789-7hwg → esquema Croma
+    "uid": "id", "numero_de_proceso": "process_id", "nombre_entidad": "entity", "nit_de_la_entidad": "entity_nit",
+    "departamento_entidad": "entity_department", "municipio_entidad": "entity_city", "orden_entidad": "entity_order",
+    "identificacion_del_contratista": "provider_document", "nom_razon_social_contratista": "provider",
+    "es_mipyme": "provider_is_sme", "detalle_del_objeto_a_contratar": "object", "id_clase": "unspsc_code",
+    "tipo_de_contrato": "contract_type", "modalidad_de_contratacion": "modality", "estado_del_proceso": "status",
+    "cuantia_contrato": "value", "valor_total_de_adiciones": "additions_value",
+    "valor_contrato_con_adiciones": "value_with_additions", "fecha_de_firma_del_contrato": "sign_date",
+    "fecha_ini_ejec_contrato": "start_date", "fecha_fin_ejec_contrato": "end_date", "ruta_proceso_en_secop_i": "url",
+}
+
+
+def contratos_crudos() -> pd.DataFrame:
+    """Une las descargas crudas de contratos en el esquema de Croma, con su fuente."""
+    partes = []
+    croma = pd.read_json(DIR_DATOS_RAW / "croma" / "secop_contratos_emergencia.jsonl", lines=True, dtype=False)
+    croma["consultas"] = croma["consultas"].map(lambda x: "|".join(x) if isinstance(x, list) else x)
+    partes.append(croma.assign(fuente_descarga="CROMA_NACIONAL"))
+    dir_cali = DIR_DATOS_RAW / "cali"
+    if (f := dir_cali / "secop_croma_2010_2011_cali.csv").exists():
+        c = pd.read_csv(f, dtype=str)
+        partes.append(c.rename(columns={"consulta": "consultas"}).assign(fuente_descarga="CROMA_CALI_2010_2011"))
+    if (f := dir_cali / "secop_ii_cali.csv").exists():
+        c = pd.read_csv(f, dtype=str)
+        c = c[list(_CALI_II)].rename(columns=_CALI_II)
+        partes.append(c.assign(platform="secop_ii", contract_id=c["id"], consultas="CALI_DATOS_ABIERTOS",
+                               fuente_descarga="DATOS_ABIERTOS_CALI"))
+    if (f := dir_cali / "secop_i_cali.csv").exists():
+        c = pd.read_csv(f, dtype=str)
+        c = c[list(_CALI_I)].rename(columns=_CALI_I)
+        partes.append(c.assign(platform="secop_i", consultas="CALI_DATOS_ABIERTOS", fuente_descarga="DATOS_ABIERTOS_CALI"))
+    todo = pd.concat(partes, ignore_index=True)
+    # El mismo contrato de SECOP II puede venir de Croma y de datos abiertos: se conserva el primero
+    llave = todo["contract_id"].where(todo["platform"].eq("secop_ii") & todo["contract_id"].notna(), todo["id"])
+    todo = todo.loc[~llave.duplicated()].reset_index(drop=True)
+    columnas = ["id", "platform", "contract_id", "process_id", "entity", "entity_nit", "entity_department",
+                "entity_city", "entity_order", "entity_sector", "provider", "provider_document", "provider_is_sme",
+                "provider_size", "legal_rep_document", "object", "unspsc_code", "contract_type", "modality",
+                "modality_justification", "status", "location", "value", "additions_value", "value_with_additions",
+                "paid_value", "sign_date", "start_date", "end_date", "duration_days", "consultas", "url",
+                "fuente_descarga"]
+    for col in columnas:
+        if col not in todo:
+            todo[col] = None
+    return todo[columnas].astype(object).where(todo[columnas].notna(), None).astype(str).replace({"None": None, "nan": None})
+
+
 def limpiar_contratos(h, defl: Deflactor) -> tuple[pd.DataFrame, dict]:
-    c = pd.read_csv(DIR_DATOS_PROC / "secop_contratos_emergencia.csv", dtype=str)
+    c = contratos_crudos()
     antes = perfil(c, ["id"])
     out = pd.DataFrame({"id_contrato": c["id"], "plataforma": c["platform"].str.upper()})
     nit = c["provider_document"].map(normalizar_nit)
@@ -93,7 +153,7 @@ def limpiar_contratos(h, defl: Deflactor) -> tuple[pd.DataFrame, dict]:
     out["entidad_nit"] = c["entity_nit"].map(lambda v: normalizar_nit(v)[0])
     out["entidad"] = c["entity"].map(reparar_texto).str.strip().str.upper()
     out["doc_representante"] = c["legal_rep_document"].map(lambda v: normalizar_nit(v)[0])
-    out["proveedor_es_pyme"] = c["provider_is_sme"].str.lower().map({"true": True, "false": False})
+    out["proveedor_es_pyme"] = c["provider_is_sme"].str.lower().map({"true": True, "false": False, "si": True, "no": False})
     out["proveedor_tamano"] = c["provider_size"]
     out["objeto"] = c["object"].map(reparar_texto)
     out["modalidad_original"] = c["modality"]
@@ -120,11 +180,14 @@ def limpiar_contratos(h, defl: Deflactor) -> tuple[pd.DataFrame, dict]:
     fecha_ref = out["fecha_firma"].fillna(out["fecha_inicio"])
     out["valor_real"] = out["valor"] * defl.factor(fecha_ref)
     out["consultas"] = c["consultas"]
+    out["fuente_descarga"] = c["fuente_descarga"]
     out["url"] = c["url"]
     # posibles duplicados entre SECOP I y II (misma entidad, proveedor, valor y fecha)
     llave = ["entidad_nit", "nit_proveedor", "valor", "fecha_firma"]
     out["posible_duplicado"] = out.duplicated(llave, keep="first") & out[llave].notna().all(axis=1)
     out["fechas_inconsistentes"] = out["fecha_fin"] < out["fecha_inicio"]
+    from escudo.datos.alcance import ANIOS, COD_DANE
+    out["en_alcance_cali"] = out["cod_dane"].eq(COD_DANE) & out["fecha_firma"].dt.year.isin(ANIOS)
 
     despues = {
         "pct_nit_proveedor_valido": pct(out["nit_proveedor"].notna()),
@@ -137,6 +200,8 @@ def limpiar_contratos(h, defl: Deflactor) -> tuple[pd.DataFrame, dict]:
         "posibles_duplicados_secop_i_ii": int(out["posible_duplicado"].sum()),
         "fechas_fin_antes_de_inicio": int(out["fechas_inconsistentes"].sum()),
         "modalidades_originales": int(c["modality"].nunique()),
+        "contratos_por_fuente": out["fuente_descarga"].value_counts().to_dict(),
+        "contratos_en_alcance_cali": int(out["en_alcance_cali"].sum()),
         "modalidades_homologadas": out["modalidad"].value_counts().to_dict(),
         "valor_real_base": str(defl.base),
     }
@@ -324,8 +389,10 @@ def limpiar_registro(h) -> tuple[pd.DataFrame, dict]:
 
 
 def dimension_proveedores(contratos, precios, registro, sanciones) -> tuple[pd.DataFrame, dict]:
-    rues = pd.read_csv(DIR_DATOS_PROC / "proveedores_rues.csv", dtype={"nit": str, "ciiu_principal": str})
-    rues["ciiu_principal"] = rues["ciiu_principal"].str.replace(r"\.0$", "", regex=True)
+    from scripts.enriquecer_rues import aplanar
+    archivos = sorted((DIR_DATOS_RAW / "croma" / "rues").glob("*.json"))
+    rues = pd.DataFrame([aplanar(f.stem, json.loads(f.read_text(encoding="utf-8"))) for f in archivos])
+    rues["ciiu_principal"] = rues["ciiu_principal"].astype(str).str.replace(r"\.0$", "", regex=True)
     g = contratos.dropna(subset=["nit_proveedor"]).groupby("nit_proveedor")
     base = pd.DataFrame({
         "proveedor": g["proveedor"].agg(lambda s: s.mode().iat[0] if not s.mode().empty else None),

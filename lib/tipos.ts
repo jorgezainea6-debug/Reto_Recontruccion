@@ -39,24 +39,31 @@ export type RegistroAuditoria = {
   version_modelo: string | null; politica: string | null; resultado_revision: string | null;
 };
 
-// ---------------------------------------------------------------- Modelo 1 · Sobrecostos
-export type EvaluacionSobrecosto = {
-  modelo: string; version: string | null; evaluable: boolean; motivo?: string;
-  producto?: string; producto_nombre?: string; rubro?: string; grupo_comparacion?: string;
-  unidad_comparacion?: string; regla_presentacion?: string; factor_conversion?: number;
-  precio_base?: number; precio_base_real?: number; nivel_referencia?: "municipio" | "departamento" | "nacional";
-  n_referencia?: number; mediana_ref?: number; q3_ref?: number; limite_iqr?: number;
-  sobrecosto_vs_mediana_pct?: number; gb_p50?: number | null; gb_p95?: number | null;
-  alerta_iqr: boolean; aviso_gb: boolean;
+// ---------------------------------------------------------------- Modelos (contrato de integración)
+export type EstadoPrecio = "NORMAL" | "ATENCION" | "RIESGO_ALTO" | "CRITICO" | "EVIDENCIA_INSUFICIENTE";
+export type NivelProveedor = "BAJO" | "MEDIO" | "ALTO" | "HISTORIAL_INSUFICIENTE";
+export type Efecto = "NINGUNO" | "AVISO" | "REVISION";
+
+export type EvaluacionPrecio = {
+  estado: EstadoPrecio; precio_ofertado: number | null; precio_referencia: number | null;
+  intervalo_esperado: [number, number] | null; diferencia_pct: number | null; diferencia_economica: number | null;
+  n_observaciones: number; explicacion: string; limitaciones: string[]; version_modelo: string; efecto_motor: Efecto;
+  producto_nombre: string | null; unidad_comparacion: string | null;
+  nivel_referencia: "municipio" | "departamento" | "nacional" | null; gb_p95?: number | null;
+};
+
+export type EvaluacionProveedor = {
+  nit: string; n_contratos: number; valor_total: number | null; antiguedad_dias: number | null;
+  anomaly_score: number | null; percentil: number | null; nivel: NivelProveedor;
+  variables_atipicas: { variable: string; percentil_riesgo: number; texto: string }[];
+  explicacion: string; advertencias: string[]; version_modelo: string; fecha_corte: string | null; efecto_motor: Efecto;
 };
 
 export type ResultadoSimulacion = {
   valor_total: number;
   decision: "ELEGIBLE" | "REVISION" | "BLOQUEADA";
-  bloqueos: string[];
-  alertas: string[];
-  avisos: string[];
-  sobrecosto: EvaluacionSobrecosto | null;
+  bloqueos: string[]; alertas: string[]; avisos: string[];
+  precio: EvaluacionPrecio | null; proveedor: EvaluacionProveedor | null;
 };
 
 type Fila = Record<string, string | number | null>;
@@ -66,7 +73,20 @@ export type ResumenModelo1 = {
   periodos: Record<string, { anios: number[]; contexto: string }>;
   n_entrenamiento: number; referencias: number;
   validacion: { nacional: Record<string, number | null>; cali: Record<string, number | null> };
-  inyeccion: { factor: number; n: number; deteccion_iqr: number; deteccion_gb: number; deteccion_consenso: number }[];
+  inyeccion: { factor: number; escenario: string; n: number; marcada: number; revision: number; pct_evidencia_insuficiente: number }[];
+  sensibilidad_atencion: Fila[];
   por_periodo: Fila[]; niveles: Fila[]; top: Fila[]; contexto: Fila[];
   equidad: { nacional: Record<string, number | null>; cali: Record<string, number | null> };
+};
+
+export type ResumenModelo2 = {
+  modelo: string; version: string; generado: string; fecha_corte: string;
+  politica: { min_contratos: number; percentil_medio: number; percentil_alto: number };
+  variables: string[]; n_referencia: number; proveedores_evaluados: number; niveles: Record<string, number>;
+  validacion_temporal: { corte: string; poblacion: number; sancionados_despues_del_corte: number; sancionados_alguna_vez_en_poblacion: number };
+  validacion_sintetica: { escenario: string; n: number; medio_o_alto: number; alto: number }[];
+  sensibilidad: Fila[];
+  equidad: { sin_calibrar: Record<string, number | null>; calibrado_por_segmento: Record<string, number | null> };
+  ejemplos: Record<string, { n_contratos: number; percentil: number | null; explicacion: string }>;
+  segmentos_calibrados: Record<string, number>;
 };

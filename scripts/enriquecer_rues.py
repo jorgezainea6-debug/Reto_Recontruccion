@@ -28,7 +28,7 @@ log = logging.getLogger("rues")
 
 DIR_RUES = DIR_DATOS_RAW / "croma" / "rues"
 SALIDA = DIR_DATOS_PROC / "proveedores_rues.csv"
-SCORES = DIR_DATOS_PROC / "scores_anomalias-proveedores_v0.1.0.csv"
+RESULTADOS = DIR_DATOS_PROC / "limpio" / "resultados_proveedores.parquet"
 
 
 def _actividad(a: dict | None) -> tuple[str | None, str | None]:
@@ -79,9 +79,15 @@ def main() -> None:
     if a.nits:
         nits = [x.strip() for x in a.nits.split(",") if x.strip()]
     else:
-        s = pd.read_csv(SCORES, dtype={"nit": str})
-        juridicas = s[s["nit"].str.fullmatch(r"[89]\d{8}")]
-        nits = juridicas.sort_values("score_anomalia", ascending=False)["nit"].head(a.n).tolist()
+        # Prioridad: mayor percentil del Modelo 2 (si ya se entrenó); si no, más contratos. Solo personas jurídicas.
+        if RESULTADOS.exists():
+            s = pd.read_parquet(RESULTADOS).rename(columns={"nit_proveedor": "nit"})
+            orden = s.sort_values(["percentil", "n_contratos"], ascending=False, na_position="last")
+        else:
+            c = pd.read_parquet(DIR_DATOS_PROC / "limpio" / "contratos_secop.parquet")
+            orden = c.groupby("nit_proveedor").size().rename("n").reset_index().rename(columns={"nit_proveedor": "nit"})
+            orden = orden.sort_values("n", ascending=False)
+        nits = orden[orden["nit"].astype(str).str.fullmatch(r"[89]\d{8}")]["nit"].head(a.n).tolist()
 
     DIR_RUES.mkdir(parents=True, exist_ok=True)
     c = Croma(max_creditos=a.max_creditos)
@@ -98,7 +104,8 @@ def main() -> None:
 
     filas = [aplanar(f.stem, json.loads(f.read_text(encoding="utf-8"))) for f in sorted(DIR_RUES.glob("*.json"))]
     df = pd.DataFrame(filas)
-    df.to_csv(SALIDA, index=False)
+    SALIDA.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(SALIDA, index=False)   # vista rápida; el pipeline lee data/raw/croma/rues/*.json
     log.info("→ %s (%s NIT, %s encontrados) · %s", SALIDA.name, len(df), int(df["encontrado"].sum()), c.resumen())
 
 

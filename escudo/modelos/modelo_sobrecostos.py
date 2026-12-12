@@ -106,17 +106,22 @@ class ModeloSobrecostos:
 
     # ------------------------------------------------------------------ evaluación
     def referencia(self, producto: str, grupo: str, unidad: str, cod_dane: str | None,
-                   cod_departamento: str | None) -> tuple[str | None, ReferenciaPrecio | None]:
+                   cod_departamento: str | None, min_n: int = 0) -> tuple[str | None, ReferenciaPrecio | None]:
+        """Referencia más local con al menos `min_n` observaciones (regla de evidencia)."""
         for nivel, valor in (("municipio", cod_dane), ("departamento", cod_departamento), ("nacional", "CO")):
             ref = self.referencias.get((nivel, valor, producto, grupo, unidad))
-            if ref is not None:
+            if ref is not None and ref.n >= min_n:
                 return nivel, ref
         return None, None
 
-    def evaluar(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Agrega columnas de evaluación a un DataFrame con el esquema de precios_historicos."""
+    def evaluar(self, df: pd.DataFrame, politica: dict | None = None) -> pd.DataFrame:
+        """Agrega columnas de evaluación (incluido `estado` según config/policies.json)."""
+        from escudo.modelos.evaluacion import efecto_motor, estado_precio, politicas
+
+        pol = politica or politicas()
+        min_n = pol["precio"]["min_observaciones"]
         out = df.copy()
-        refs = [self.referencia(p, g, u, c, d) for p, g, u, c, d in zip(
+        refs = [self.referencia(p, g, u, c, d, min_n) for p, g, u, c, d in zip(
             out["producto_normalizado"], out["grupo_comparacion"], out["unidad_comparacion"],
             out["cod_dane"], out["cod_departamento"])]
         out["nivel_referencia"] = [n for n, _ in refs]
@@ -136,6 +141,13 @@ class ModeloSobrecostos:
             out["alerta_gb"] = False
         out["alerta"] = out["alerta_iqr"]
         out["consenso"] = out["alerta_iqr"] & out["alerta_gb"]
+        p95 = out["gb_p95"] if "gb_p95" in out else pd.Series(np.nan, index=out.index)
+        out["estado"] = [
+            "EVIDENCIA_INSUFICIENTE" if pd.isna(lim) else estado_precio(pr, med, lim, None if pd.isna(g) else g, pol)
+            for pr, med, lim, g in zip(precio, out["mediana_ref"], out["limite_iqr"], p95)
+        ]
+        out["efecto_motor"] = out["estado"].map(lambda e: efecto_motor("precio", e))
+        out["marcada"] = out["estado"].isin(["ATENCION", "RIESGO_ALTO", "CRITICO"])
         # Exceso sobre el límite en pesos corrientes de la compra
         a_corrientes = out["precio_base"] / out["precio_base_real"]
         exceso_unit = (precio - out["limite_iqr"]).clip(lower=0) * a_corrientes

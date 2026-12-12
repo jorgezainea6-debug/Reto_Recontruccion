@@ -6,33 +6,34 @@ Montos en pesos colombianos (COP). Precios reales en pesos constantes de **2026-
 
 ### SECOP I/II — contratos de emergencia (Croma)
 
-**Crudo:** 15,080 filas · 40 columnas · duplicados exactos: **0** · duplicados por `id`: **0**
+**Crudo:** 21,989 filas · 33 columnas · duplicados exactos: **0** · duplicados por `id`: **0**
 
 | Columna | % nulos (incl. 'No definido') |
 |---|---|
-| `provider_city` | 100.0 % |
-| `provider_size` | 96.95 % |
-| `added_days` | 90.83 % |
-| `process_id` | 52.23 % |
-| `entity_sector` | 51.74 % |
-| `provider_is_group` | 51.74 % |
-| `location` | 51.74 % |
-| `invoiced_value` | 51.74 % |
+| `provider_size` | 97.91 % |
+| `location` | 66.9 % |
+| `paid_value` | 66.76 % |
+| `duration_days` | 64.26 % |
+| `additions_value` | 64.23 % |
+| `legal_rep_document` | 54.5 % |
+| `entity_sector` | 43.95 % |
+| `process_id` | 35.82 % |
 
 **Después de limpieza:**
-- `pct_nit_proveedor_valido`: 99.6
-- `pct_nit_con_dv_separado`: 1.47
+- `pct_nit_proveedor_valido`: 99.63
+- `pct_nit_con_dv_separado`: 1.26
 - `pct_fecha_firma_valida`: 100.0
-- `pct_valor_valido`: 99.33
-- `pct_municipio_homologado`: 89.38
-- `pct_departamento_homologado`: 98.93
-- `pct_unspsc_valido`: 96.76
-- `posibles_duplicados_secop_i_ii`: 56
+- `pct_valor_valido`: 99.24
+- `pct_municipio_homologado`: 92.71
+- `pct_departamento_homologado`: 99.26
+- `pct_unspsc_valido`: 97.54
+- `posibles_duplicados_secop_i_ii`: 75
 - `fechas_fin_antes_de_inicio`: 2
-- `modalidades_originales`: 23
+- `modalidades_originales`: 24
+- `contratos_en_alcance_cali`: 7139
 - `valor_real_base`: 2026-11
 
-**Modalidades homologadas:** {"CONTRATACION_DIRECTA": 8986, "MINIMA_CUANTIA": 3595, "REGIMEN_ESPECIAL": 1518, "SELECCION_ABREVIADA": 754, "OTRA": 122, "LICITACION_PUBLICA": 57, "CONCURSO_MERITOS": 47, "ASOCIACION_PUBLICO_PRIVADA": 1}
+**Modalidades homologadas:** {"CONTRATACION_DIRECTA": 14163, "MINIMA_CUANTIA": 3781, "REGIMEN_ESPECIAL": 2982, "SELECCION_ABREVIADA": 795, "OTRA": 126, "LICITACION_PUBLICA": 74, "CONCURSO_MERITOS": 67, "ASOCIACION_PUBLICO_PRIVADA": 1}
 
 ### SECOP — sanciones a contratistas (Croma)
 
@@ -107,30 +108,30 @@ Montos en pesos colombianos (COP). Precios reales en pesos constantes de **2026-
 
 ### SECOP II — proveedores registrados (datos.gov.co qmzu-gj57)
 
-**Crudo:** 7,898 filas · 15 columnas · duplicados exactos: **0** · duplicados por `nit`: **247**
+**Crudo:** 10,214 filas · 15 columnas · duplicados exactos: **0** · duplicados por `nit`: **278**
 
 | Columna | % nulos (incl. 'No definido') |
 |---|---|
-| `codigo_categoria_principal` | 97.14 % |
-| `descripcion_categoria_principal` | 97.14 % |
-| `tama_o_entidad` | 67.26 % |
-| `municipio` | 38.28 % |
-| `ubicacion` | 33.91 % |
-| `departamento` | 33.81 % |
+| `codigo_categoria_principal` | 97.44 % |
+| `descripcion_categoria_principal` | 97.44 % |
+| `tama_o_entidad` | 72.41 % |
+| `municipio` | 41.15 % |
+| `ubicacion` | 37.26 % |
+| `departamento` | 37.2 % |
 
 **Después de limpieza:**
-- `proveedores_unicos`: 7408
-- `cuentas_duplicadas_por_nit`: 247
+- `proveedores_unicos`: 9654
+- `cuentas_duplicadas_por_nit`: 278
 - `pct_con_fecha_registro`: 100.0
-- `pct_municipio_homologado`: 61.3
+- `pct_municipio_homologado`: 58.39
 
 ### Dimensión de proveedores (SECOP + TVEC + registro + RUES + sanciones)
 
-- `proveedores`: 10185
-- `pct_en_registro_secop_ii`: 72.73
-- `pct_con_rues_real`: 0.39
-- `sancionados`: 24
-- `en_secop_y_tvec`: 39
+- `proveedores`: 12764
+- `pct_en_registro_secop_ii`: 75.63
+- `pct_con_rues_real`: 0.31
+- `sancionados`: 28
+- `en_secop_y_tvec`: 45
 
 ## Referencia de precios por producto (insumo Modelo 1 · IQR)
 

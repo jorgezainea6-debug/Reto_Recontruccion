@@ -1,6 +1,6 @@
 {
  "modelo": "sobrecostos-precios",
- "version": "v0.1.0",
+ "version": "v0.2.0",
  "generado": "2026-12-12",
  "fecha_corte_datos": "2026-12-01",
  "politica": "C: alerta IQR → REVISION obligatoria; Gradient Boosting → aviso informativo",
@@ -36,11 +36,16 @@
  "validacion": {
   "nacional": {
    "n": 13624,
-   "pct_con_referencia": 84.98,
-   "tasa_alerta_iqr": 0.1931,
+   "pct_con_referencia": 69.44,
+   "pct_normal": 60.17,
+   "pct_atencion": 3.24,
+   "pct_riesgo_alto": 2.28,
+   "pct_critico": 3.74,
+   "pct_evidencia_insuficiente": 30.56,
+   "tasa_alerta_iqr": 0.0867,
    "tasa_alerta_gb": 0.0992,
-   "tasa_consenso": 0.0453,
-   "pct_bajo_limite_iqr": 0.8069,
+   "tasa_consenso": 0.039,
+   "pct_bajo_limite_iqr": 0.9133,
    "pinball_log_q05": 0.0728,
    "pinball_log_q50": 0.3007,
    "pinball_log_q95": 0.0714,
@@ -49,11 +54,16 @@
   },
   "cali": {
    "n": 241,
-   "pct_con_referencia": 95.02,
-   "tasa_alerta_iqr": 0.131,
+   "pct_con_referencia": 86.31,
+   "pct_normal": 74.27,
+   "pct_atencion": 5.81,
+   "pct_riesgo_alto": 1.24,
+   "pct_critico": 4.98,
+   "pct_evidencia_insuficiente": 13.69,
+   "tasa_alerta_iqr": 0.0721,
    "tasa_alerta_gb": 0.083,
-   "tasa_consenso": 0.0393,
-   "pct_bajo_limite_iqr": 0.869,
+   "tasa_consenso": 0.024,
+   "pct_bajo_limite_iqr": 0.9279,
    "pinball_log_q05": 0.0767,
    "pinball_log_q50": 0.2954,
    "pinball_log_q95": 0.0889,
@@ -64,45 +74,152 @@
  "inyeccion": [
   {
    "factor": 1.0,
-   "n": 489,
-   "deteccion_iqr": 0.08,
-   "deteccion_gb": 0.121,
-   "deteccion_consenso": 0.016
+   "escenario": "precio observado",
+   "validacion": "sintética",
+   "n": 9460,
+   "marcada": 0.133,
+   "revision": 0.087,
+   "deteccion_iqr": 0.087,
+   "deteccion_gb": 0.086,
+   "pct_evidencia_insuficiente": 0.306
   },
   {
-   "factor": 1.3,
-   "n": 489,
-   "deteccion_iqr": 0.137,
-   "deteccion_gb": 0.485,
-   "deteccion_consenso": 0.096
+   "factor": 1.2,
+   "escenario": "+20 %",
+   "validacion": "sintética",
+   "n": 9460,
+   "marcada": 0.29,
+   "revision": 0.136,
+   "deteccion_iqr": 0.136,
+   "deteccion_gb": 0.234,
+   "pct_evidencia_insuficiente": 0.306
   },
   {
    "factor": 1.5,
-   "n": 489,
-   "deteccion_iqr": 0.188,
-   "deteccion_gb": 0.566,
-   "deteccion_consenso": 0.143
+   "escenario": "+50 %",
+   "validacion": "sintética",
+   "n": 9460,
+   "marcada": 0.485,
+   "revision": 0.275,
+   "deteccion_iqr": 0.275,
+   "deteccion_gb": 0.417,
+   "pct_evidencia_insuficiente": 0.306
   },
   {
    "factor": 2.0,
-   "n": 489,
-   "deteccion_iqr": 0.303,
-   "deteccion_gb": 0.667,
-   "deteccion_consenso": 0.231
-  },
-  {
-   "factor": 3.0,
-   "n": 489,
-   "deteccion_iqr": 0.511,
-   "deteccion_gb": 0.751,
-   "deteccion_consenso": 0.44
+   "escenario": "+100 %",
+   "validacion": "sintética",
+   "n": 9460,
+   "marcada": 0.614,
+   "revision": 0.495,
+   "deteccion_iqr": 0.495,
+   "deteccion_gb": 0.538,
+   "pct_evidencia_insuficiente": 0.306
   }
  ],
+ "inyeccion_cali": [
+  {
+   "factor": 1.0,
+   "escenario": "precio observado",
+   "validacion": "sintética",
+   "n": 487,
+   "marcada": 0.162,
+   "revision": 0.055,
+   "deteccion_iqr": 0.055,
+   "deteccion_gb": 0.121,
+   "pct_evidencia_insuficiente": 0.032
+  },
+  {
+   "factor": 1.2,
+   "escenario": "+20 %",
+   "validacion": "sintética",
+   "n": 487,
+   "marcada": 0.464,
+   "revision": 0.074,
+   "deteccion_iqr": 0.074,
+   "deteccion_gb": 0.431,
+   "pct_evidencia_insuficiente": 0.032
+  },
+  {
+   "factor": 1.5,
+   "escenario": "+50 %",
+   "validacion": "sintética",
+   "n": 487,
+   "marcada": 0.595,
+   "revision": 0.148,
+   "deteccion_iqr": 0.148,
+   "deteccion_gb": 0.569,
+   "pct_evidencia_insuficiente": 0.032
+  },
+  {
+   "factor": 2.0,
+   "escenario": "+100 %",
+   "validacion": "sintética",
+   "n": 487,
+   "marcada": 0.713,
+   "revision": 0.281,
+   "deteccion_iqr": 0.281,
+   "deteccion_gb": 0.669,
+   "pct_evidencia_insuficiente": 0.032
+  }
+ ],
+ "sensibilidad_atencion": [
+  {
+   "regla_atencion": "mediana + 30 % o P95 Gradient Boosting",
+   "observado": 0.546,
+   "+20 %": 0.653,
+   "+50 %": 0.779,
+   "+100 %": 0.856
+  },
+  {
+   "regla_atencion": "mediana + 50 % o P95 Gradient Boosting",
+   "observado": 0.414,
+   "+20 %": 0.574,
+   "+50 %": 0.703,
+   "+100 %": 0.819
+  },
+  {
+   "regla_atencion": "mediana + 100 % o P95 Gradient Boosting",
+   "observado": 0.274,
+   "+20 %": 0.398,
+   "+50 %": 0.599,
+   "+100 %": 0.734
+  },
+  {
+   "regla_atencion": "P95 Gradient Boosting",
+   "observado": 0.133,
+   "+20 %": 0.29,
+   "+50 %": 0.485,
+   "+100 %": 0.614
+  },
+  {
+   "regla_atencion": "mediana + 30 %",
+   "observado": 0.545,
+   "+20 %": 0.651,
+   "+50 %": 0.777,
+   "+100 %": 0.853
+  }
+ ],
+ "politica_umbrales": {
+  "min_observaciones": 30,
+  "_min_observaciones": "Menos compras comparables que esto en todos los niveles (municipio, departamento, nacional) => EVIDENCIA_INSUFICIENTE y revisión humana.",
+  "atencion_diferencia_pct": null,
+  "_atencion_diferencia_pct": "Opcional: ATENCION si el precio supera la mediana en este porcentaje. Desactivado (null): la dispersión de precios dentro de cada grupo comparable es alta (marca, calidad, volumen, lugar) y la regla marcaba el 41–55 % de compras normales, también con ventanas de 2–3 años (ver docs/modelo1_sobrecostos.md).",
+  "atencion_usa_gradient_boosting": true,
+  "_atencion_usa_gradient_boosting": "ATENCION si el precio supera el P95 estimado por el Gradient Boosting cuantílico (considera fecha, cantidad y región). Mejor discriminación en la validación sintética.",
+  "riesgo_alto": "precio > Q3 + 1,5 x IQR",
+  "critico_veces_mediana": 3.0,
+  "_critico_veces_mediana": "CRITICO si además de superar el límite IQR el precio es al menos esta cantidad de veces la mediana."
+ },
  "por_periodo": [
   {
    "periodo": "2010-2011 (sin precios unitarios)",
    "compras": 0,
    "con_referencia": null,
+   "atencion": null,
+   "riesgo_alto": null,
+   "critico": null,
+   "evidencia_insuficiente": null,
    "alertas_iqr": null,
    "alertas_gb": null,
    "consenso": null,
@@ -113,55 +230,51 @@
   {
    "periodo": "2020-2022",
    "compras": 411,
-   "con_referencia": 397.0,
-   "alertas_iqr": 34.0,
+   "con_referencia": 395.0,
+   "atencion": 52.0,
+   "riesgo_alto": 7.0,
+   "critico": 19.0,
+   "evidencia_insuficiente": 16.0,
+   "alertas_iqr": 26.0,
    "alertas_gb": 61.0,
-   "consenso": 8.0,
+   "consenso": 7.0,
    "valor_compras_cop": 8217023225.6,
-   "exceso_estimado_cop": 63673725.082559735,
-   "pct_alerta_iqr": 8.6
+   "exceso_estimado_cop": 32133733.94132343,
+   "pct_alerta_iqr": 6.6
   },
   {
    "periodo": "2026",
    "compras": 92,
    "con_referencia": 92.0,
-   "alertas_iqr": 5.0,
+   "atencion": 0.0,
+   "riesgo_alto": 0.0,
+   "critico": 1.0,
+   "evidencia_insuficiente": 0.0,
+   "alertas_iqr": 1.0,
    "alertas_gb": 0.0,
    "consenso": 0.0,
    "valor_compras_cop": 229942979.713125,
-   "exceso_estimado_cop": 6313570.714740136,
-   "pct_alerta_iqr": 5.4
+   "exceso_estimado_cop": 4512900.1417733,
+   "pct_alerta_iqr": 1.1
   }
  ],
  "niveles": [
   {
    "periodo": "2020-2022",
-   "departamento": 176,
-   "municipio": 170,
-   "nacional": 51,
-   "sin referencia": 14
+   "departamento": 56,
+   "municipio": 114,
+   "nacional": 225,
+   "sin referencia": 16
   },
   {
    "periodo": "2026",
-   "departamento": 0,
-   "municipio": 60,
-   "nacional": 32,
+   "departamento": 15,
+   "municipio": 36,
+   "nacional": 41,
    "sin referencia": 0
   }
  ],
  "top": [
-  {
-   "fecha": "2020-07-31T00:00:00.000",
-   "entidad": "VALLE DEL CAUCA - ALCALDÍA DE SANTIAGO DE CALI",
-   "proveedor": "COLOMBIANA DE COMERCIO S.A Y/O ALKOSTO S.A",
-   "producto": "Colchoneta",
-   "grupo_comparacion": "MERCADO_ABIERTO",
-   "precio_unitario": 184450.0,
-   "cantidad": 450.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "89 %",
-   "exceso_estimado_cop": 26392721.120119613
-  },
   {
    "fecha": "2020-08-11T00:00:00.000",
    "entidad": "CORPORACION AUTONOMA REGIONAL DEL VALLE DEL CAUCA",
@@ -182,9 +295,9 @@
    "grupo_comparacion": "MERCADO_ABIERTO",
    "precio_unitario": 817259.0,
    "cantidad": 20.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "401 %",
-   "exceso_estimado_cop": 9425625.67067591
+   "nivel_referencia": "departamento",
+   "sobre_mediana": "435 %",
+   "exceso_estimado_cop": 8826338.469807003
   },
   {
    "fecha": "2026-05-13T00:00:00.000",
@@ -194,9 +307,9 @@
    "grupo_comparacion": "MERCADO_ABIERTO",
    "precio_unitario": 748034.0,
    "cantidad": 22.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "217 %",
-   "exceso_estimado_cop": 5464881.257722826
+   "nivel_referencia": "departamento",
+   "sobre_mediana": "239 %",
+   "exceso_estimado_cop": 4512900.1417733
   },
   {
    "fecha": "2020-08-02T00:00:00.000",
@@ -206,9 +319,9 @@
    "grupo_comparacion": "MERCADO_ABIERTO",
    "precio_unitario": 4362.0,
    "cantidad": 2417.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "616 %",
-   "exceso_estimado_cop": 3114299.8603395475
+   "nivel_referencia": "departamento",
+   "sobre_mediana": "1400 %",
+   "exceso_estimado_cop": 2908657.314218437
   },
   {
    "fecha": "2021-11-03T00:00:00.000",
@@ -218,9 +331,9 @@
    "grupo_comparacion": "MERCADO_ABIERTO",
    "precio_unitario": 779695.0,
    "cantidad": 6.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "375 %",
-   "exceso_estimado_cop": 2591739.4961198354
+   "nivel_referencia": "departamento",
+   "sobre_mediana": "408 %",
+   "exceso_estimado_cop": 2411038.3935677605
   },
   {
    "fecha": "2022-12-06T00:00:00.000",
@@ -235,18 +348,6 @@
    "exceso_estimado_cop": 2276531.421052544
   },
   {
-   "fecha": "2020-07-03T00:00:00.000",
-   "entidad": "INSTITUTO COLOMBIANO DE BIENESTAR FAMILIAR REGIONAL VALLE",
-   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
-   "producto": "Alcohol antiséptico",
-   "grupo_comparacion": "MERCADO_ABIERTO",
-   "precio_unitario": 2100.0,
-   "cantidad": 3302.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "93 %",
-   "exceso_estimado_cop": 1142834.6350833995
-  },
-  {
    "fecha": "2020-04-06T00:00:00.000",
    "entidad": "POLICIA METROPOLITANA SANTIAGO DE CALI",
    "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
@@ -254,33 +355,33 @@
    "grupo_comparacion": "MERCADO_ABIERTO",
    "precio_unitario": 441698.0,
    "cantidad": 9.0,
-   "nivel_referencia": "municipio",
-   "sobre_mediana": "182 %",
-   "exceso_estimado_cop": 984291.4358933084
+   "nivel_referencia": "departamento",
+   "sobre_mediana": "201 %",
+   "exceso_estimado_cop": 725248.3996398591
   },
   {
-   "fecha": "2021-11-02T00:00:00.000",
-   "entidad": "BIBLIOTECA DEPARTAMENTAL JORGE GARCES BORRERO",
+   "fecha": "2022-06-10T00:00:00.000",
+   "entidad": "INPEC - DIRECCION REGIONAL OCCIDENTE",
    "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
-   "producto": "Respirador N95",
+   "producto": "Guantes desechables",
    "grupo_comparacion": "MERCADO_ABIERTO",
-   "precio_unitario": 446600.0,
-   "cantidad": 4.0,
+   "precio_unitario": 69800.0,
+   "cantidad": 52.0,
    "nivel_referencia": "municipio",
-   "sobre_mediana": "186 %",
-   "exceso_estimado_cop": 953759.3763405577
+   "sobre_mediana": "236 %",
+   "exceso_estimado_cop": 686575.2011394922
   },
   {
-   "fecha": "2021-07-23T00:00:00.000",
-   "entidad": "INSTITUTO COLOMBIANO DE BIENESTAR FAMILIAR REGIONAL VALLE",
-   "proveedor": "PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.",
-   "producto": "Alcohol antiséptico",
+   "fecha": "2021-06-11T00:00:00.000",
+   "entidad": "VALLE DEL CAUCA-UNIDAD DE RENTAS",
+   "proveedor": "Éxito SA (Almacenes Éxito SA)",
+   "producto": "Guantes desechables",
    "grupo_comparacion": "MERCADO_ABIERTO",
-   "precio_unitario": 2300.0,
-   "cantidad": 1995.0,
+   "precio_unitario": 78100.0,
+   "cantidad": 25.0,
    "nivel_referencia": "municipio",
-   "sobre_mediana": "103 %",
-   "exceso_estimado_cop": 950476.0998473952
+   "sobre_mediana": "312 %",
+   "exceso_estimado_cop": 662461.1321990626
   },
   {
    "fecha": "2022-02-05T00:00:00.000",
@@ -290,9 +391,33 @@
    "grupo_comparacion": "MERCADO_ABIERTO",
    "precio_unitario": 4439.0,
    "cantidad": 300.0,
+   "nivel_referencia": "departamento",
+   "sobre_mediana": "265 %",
+   "exceso_estimado_cop": 654373.5963068589
+  },
+  {
+   "fecha": "2020-05-20T00:00:00.000",
+   "entidad": "POLICIA METROPOLITANA SANTIAGO DE CALI",
+   "proveedor": "Tensoactivos SG SAS",
+   "producto": "Alcohol antiséptico",
+   "grupo_comparacion": "COV:PA-2",
+   "precio_unitario": 28000.0,
+   "cantidad": 107.0,
+   "nivel_referencia": "nacional",
+   "sobre_mediana": "119 %",
+   "exceso_estimado_cop": 589404.249612558
+  },
+  {
+   "fecha": "2021-06-11T00:00:00.000",
+   "entidad": "VALLE DEL CAUCA-UNIDAD DE RENTAS",
+   "proveedor": "Éxito SA (Almacenes Éxito SA)",
+   "producto": "Guantes desechables",
+   "grupo_comparacion": "MERCADO_ABIERTO",
+   "precio_unitario": 68900.0,
+   "cantidad": 25.0,
    "nivel_referencia": "municipio",
-   "sobre_mediana": "272 %",
-   "exceso_estimado_cop": 754703.7281954663
+   "sobre_mediana": "263 %",
+   "exceso_estimado_cop": 432461.1321990627
   }
  ],
  "contexto": [
@@ -329,19 +454,19 @@
  ],
  "equidad": {
   "nacional": {
-   "n_pyme": 1540,
-   "n_no_pyme": 876,
-   "n_sin_dato": 9162,
-   "tasa_alerta_pyme": 0.1318,
-   "tasa_alerta_no_pyme": 0.1142,
-   "ratio_alerta_pyme_vs_no_pyme": 1.155
+   "n_pyme": 1562,
+   "n_no_pyme": 874,
+   "n_sin_dato": 7024,
+   "tasa_alerta_pyme": 0.1165,
+   "tasa_alerta_no_pyme": 0.1076,
+   "ratio_alerta_pyme_vs_no_pyme": 1.083
   },
   "cali": {
-   "n_pyme": 25,
+   "n_pyme": 31,
    "n_no_pyme": 192,
-   "n_sin_dato": 272,
+   "n_sin_dato": 264,
    "tasa_alerta_pyme": 0.0,
-   "tasa_alerta_no_pyme": 0.1562,
+   "tasa_alerta_no_pyme": 0.1198,
    "ratio_alerta_pyme_vs_no_pyme": 0.0
   }
  }

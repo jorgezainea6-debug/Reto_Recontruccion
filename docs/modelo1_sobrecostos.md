@@ -1,4 +1,4 @@
-# Modelo 1 · Detección de sobrecostos — Santiago de Cali (`v0.1.0`)
+# Modelo 1 · Detección de sobrecostos — Santiago de Cali (`v0.2.0`)
 
 _Generado por `python -m scripts.entrenar_sobrecostos` el 2026-12-12._
 
@@ -24,67 +24,89 @@ tiene precios unitarios** y no puede evaluarse con este modelo; para esos años 
 | Métrica | Nacional | Cali |
 |---|---|---|
 | `n` | 13624 | 241 |
-| `pct_con_referencia` | 84.98 | 95.02 |
-| `tasa_alerta_iqr` | 0.1931 | 0.131 |
+| `pct_con_referencia` | 69.44 | 86.31 |
+| `pct_normal` | 60.17 | 74.27 |
+| `pct_atencion` | 3.24 | 5.81 |
+| `pct_riesgo_alto` | 2.28 | 1.24 |
+| `pct_critico` | 3.74 | 4.98 |
+| `pct_evidencia_insuficiente` | 30.56 | 13.69 |
+| `tasa_alerta_iqr` | 0.0867 | 0.0721 |
 | `tasa_alerta_gb` | 0.0992 | 0.083 |
-| `tasa_consenso` | 0.0453 | 0.0393 |
-| `pct_bajo_limite_iqr` | 0.8069 | 0.869 |
+| `tasa_consenso` | 0.039 | 0.024 |
+| `pct_bajo_limite_iqr` | 0.9133 | 0.9279 |
 | `pinball_log_q05` | 0.0728 | 0.0767 |
 | `pinball_log_q50` | 0.3007 | 0.2954 |
 | `pinball_log_q95` | 0.0714 | 0.0889 |
 | `cobertura_intervalo_90` | 0.8239 | 0.8382 |
 | `error_mediano_p50_pct` | 48.72 | 43.67 |
 
-## Prueba de detección (precios reales de Cali inflados artificialmente)
-Factor 1,0 = precios observados (tasa de alerta base). Los demás miden la capacidad de detectar sobrecostos de
-ese tamaño.
+## Validación sintética de detección (entrena < 2025, prueba 2025–2026 con precios inflados)
+**Rotulado: validación sintética.** Mide qué fracción de compras con sobrecosto simulado recibe una señal; no es
+una medida de desempeño sobre casos reales. «marcada» = ATENCIÓN o más; «revision» = RIESGO ALTO o CRÍTICO.
 
-|   factor |   n |   deteccion_iqr |   deteccion_gb |   deteccion_consenso |
-|---------:|----:|----------------:|---------------:|---------------------:|
-|        1 | 489 |               0 |              0 |                    0 |
-|        1 | 489 |               0 |              0 |                    0 |
-|        2 | 489 |               0 |              1 |                    0 |
-|        2 | 489 |               0 |              1 |                    0 |
-|        3 | 489 |               1 |              1 |                    0 |
+| escenario        | validacion   |    n | marcada   | revision   | deteccion_iqr   | deteccion_gb   | pct_evidencia_insuficiente   |
+|:-----------------|:-------------|-----:|:----------|:-----------|:----------------|:---------------|:-----------------------------|
+| precio observado | sintética    | 9460 | 13.3 %    | 8.7 %      | 8.7 %           | 8.6 %          | 30.6 %                       |
+| +20 %            | sintética    | 9460 | 29.0 %    | 13.6 %     | 13.6 %          | 23.4 %         | 30.6 %                       |
+| +50 %            | sintética    | 9460 | 48.5 %    | 27.5 %     | 27.5 %          | 41.7 %         | 30.6 %                       |
+| +100 %           | sintética    | 9460 | 61.4 %    | 49.5 %     | 49.5 %          | 53.8 %         | 30.6 %                       |
+
+### Sensibilidad de la regla ATENCIÓN (validación sintética, % de compras marcadas)
+Se elige la regla con menos falsas marcas sobre precios observados y mejor aumento al inflar el precio.
+
+| regla_atencion                          | observado   | +20 %   | +50 %   | +100 %   |
+|:----------------------------------------|:------------|:--------|:--------|:---------|
+| mediana + 30 % o P95 Gradient Boosting  | 54.6 %      | 65.3 %  | 77.9 %  | 85.6 %   |
+| mediana + 50 % o P95 Gradient Boosting  | 41.4 %      | 57.4 %  | 70.3 %  | 81.9 %   |
+| mediana + 100 % o P95 Gradient Boosting | 27.4 %      | 39.8 %  | 59.9 %  | 73.4 %   |
+| P95 Gradient Boosting                   | 13.3 %      | 29.0 %  | 48.5 %  | 61.4 %   |
+| mediana + 30 %                          | 54.5 %      | 65.1 %  | 77.7 %  | 85.3 %   |
 
 ## Resultados en Cali por periodo
 Las referencias excluyen las compras de Cali de los años de estudio (sin autocomparación).
 
-| periodo                           |   compras |   con_referencia |   alertas_iqr |   alertas_gb |   consenso |   valor_compras_cop |   exceso_estimado_cop |   pct_alerta_iqr |
-|:----------------------------------|----------:|-----------------:|--------------:|-------------:|-----------:|--------------------:|----------------------:|-----------------:|
-| 2010-2011 (sin precios unitarios) |         0 |              — |           — |          — |        — |                 — |                   — |              — |
-| 2020-2022                         |       411 |              397 |            34 |           61 |          8 |       8,217,023,226 |            63,673,725 |                9 |
-| 2026                              |        92 |               92 |             5 |            0 |          0 |         229,942,980 |             6,313,571 |                5 |
+| periodo                           |   compras |   con_referencia |   atencion |   riesgo_alto |   critico |   evidencia_insuficiente |   alertas_iqr |   alertas_gb |   consenso |   valor_compras_cop |   exceso_estimado_cop |   pct_alerta_iqr |
+|:----------------------------------|----------:|-----------------:|-----------:|--------------:|----------:|-------------------------:|--------------:|-------------:|-----------:|--------------------:|----------------------:|-----------------:|
+| 2010-2011 (sin precios unitarios) |         0 |              — |        — |           — |       — |                      — |           — |          — |        — |                 — |                   — |              — |
+| 2020-2022                         |       411 |              395 |         52 |             7 |        19 |                       16 |            26 |           61 |          7 |       8,217,023,226 |            32,133,734 |                7 |
+| 2026                              |        92 |               92 |          0 |             0 |         1 |                        0 |             1 |            0 |          0 |         229,942,980 |             4,512,900 |                1 |
 
 **Nivel de referencia usado:**
 
 | periodo   |   departamento |   municipio |   nacional |   sin referencia |
 |:----------|---------------:|------------:|-----------:|-----------------:|
-| 2020-2022 |            176 |         170 |         51 |               14 |
-| 2026      |              0 |          60 |         32 |                0 |
+| 2020-2022 |             56 |         114 |        225 |               16 |
+| 2026      |             15 |          36 |         41 |                0 |
 
 ### Compras con mayor exceso estimado (alerta IQR)
-| fecha      | entidad                                                        | proveedor                                  | producto             | grupo_comparacion   |   precio_unitario |   cantidad | nivel_referencia   | sobre_mediana   |   exceso_estimado_cop |
-|:-----------|:---------------------------------------------------------------|:-------------------------------------------|:---------------------|:--------------------|------------------:|-----------:|:-------------------|:----------------|----------------------:|
-| 2020-07-31 | VALLE DEL CAUCA - ALCALDÍA DE SANTIAGO DE CALI                 | COLOMBIANA DE COMERCIO S.A Y/O ALKOSTO S.A | Colchoneta           | MERCADO_ABIERTO     |           184,450 |        450 | municipio          | 89 %            |            26,392,721 |
-| 2020-08-11 | CORPORACION AUTONOMA REGIONAL DEL VALLE DEL CAUCA              | H3S S.A.S.                                 | Respirador N95       | COV:EPP-19          |           293,939 |        250 | nacional           | 503 %           |             9,551,604 |
-| 2021-09-02 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Botiquín             | MERCADO_ABIERTO     |           817,259 |         20 | municipio          | 401 %           |             9,425,626 |
-| 2026-05-13 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | Sumimas S.A.S.                             | Botiquín             | MERCADO_ABIERTO     |           748,034 |         22 | municipio          | 217 %           |             5,464,881 |
-| 2020-08-02 | INPEC - DIRECCION REGIONAL OCCIDENTE                           | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Tapabocas quirúrgico | MERCADO_ABIERTO     |             4,362 |      2,417 | municipio          | 616 %           |             3,114,300 |
-| 2021-11-03 | CONTRALORIA GENERAL DE LA REPUBLICA - GERENCIA VALLE DEL CAUCA | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Botiquín             | MERCADO_ABIERTO     |           779,695 |          6 | municipio          | 375 %           |             2,591,739 |
-| 2022-12-06 | PERSONERIA MUNICIPAL DE SANTIAGO DE CALI                       | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Guantes desechables  | MERCADO_ABIERTO     |           105,315 |         50 | municipio          | 380 %           |             2,276,531 |
-| 2020-07-03 | INSTITUTO COLOMBIANO DE BIENESTAR FAMILIAR REGIONAL VALLE      | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Alcohol antiséptico  | MERCADO_ABIERTO     |             2,100 |      3,302 | municipio          | 93 %            |             1,142,835 |
-| 2020-04-06 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Botiquín             | MERCADO_ABIERTO     |           441,698 |          9 | municipio          | 182 %           |               984,291 |
-| 2021-11-02 | BIBLIOTECA DEPARTAMENTAL JORGE GARCES BORRERO                  | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Respirador N95       | MERCADO_ABIERTO     |           446,600 |          4 | municipio          | 186 %           |               953,759 |
-| 2021-07-23 | INSTITUTO COLOMBIANO DE BIENESTAR FAMILIAR REGIONAL VALLE      | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Alcohol antiséptico  | MERCADO_ABIERTO     |             2,300 |      1,995 | municipio          | 103 %           |               950,476 |
-| 2022-02-05 | VALLE DEL CAUCA-CONTRALORIA GENERAL DE SANTIAGO DE CALI        | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A.     | Alcohol antiséptico  | MERCADO_ABIERTO     |             4,439 |        300 | municipio          | 272 %           |               754,704 |
+| fecha      | entidad                                                        | proveedor                              | producto             | grupo_comparacion   |   precio_unitario |   cantidad | nivel_referencia   | sobre_mediana   |   exceso_estimado_cop |
+|:-----------|:---------------------------------------------------------------|:---------------------------------------|:---------------------|:--------------------|------------------:|-----------:|:-------------------|:----------------|----------------------:|
+| 2020-08-11 | CORPORACION AUTONOMA REGIONAL DEL VALLE DEL CAUCA              | H3S S.A.S.                             | Respirador N95       | COV:EPP-19          |           293,939 |        250 | nacional           | 503 %           |             9,551,604 |
+| 2021-09-02 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Botiquín             | MERCADO_ABIERTO     |           817,259 |         20 | departamento       | 435 %           |             8,826,338 |
+| 2026-05-13 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | Sumimas S.A.S.                         | Botiquín             | MERCADO_ABIERTO     |           748,034 |         22 | departamento       | 239 %           |             4,512,900 |
+| 2020-08-02 | INPEC - DIRECCION REGIONAL OCCIDENTE                           | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Tapabocas quirúrgico | MERCADO_ABIERTO     |             4,362 |      2,417 | departamento       | 1400 %          |             2,908,657 |
+| 2021-11-03 | CONTRALORIA GENERAL DE LA REPUBLICA - GERENCIA VALLE DEL CAUCA | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Botiquín             | MERCADO_ABIERTO     |           779,695 |          6 | departamento       | 408 %           |             2,411,038 |
+| 2022-12-06 | PERSONERIA MUNICIPAL DE SANTIAGO DE CALI                       | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Guantes desechables  | MERCADO_ABIERTO     |           105,315 |         50 | municipio          | 380 %           |             2,276,531 |
+| 2020-04-06 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Botiquín             | MERCADO_ABIERTO     |           441,698 |          9 | departamento       | 201 %           |               725,248 |
+| 2022-06-10 | INPEC - DIRECCION REGIONAL OCCIDENTE                           | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Guantes desechables  | MERCADO_ABIERTO     |            69,800 |         52 | municipio          | 236 %           |               686,575 |
+| 2021-06-11 | VALLE DEL CAUCA-UNIDAD DE RENTAS                               | Éxito SA (Almacenes Éxito SA)          | Guantes desechables  | MERCADO_ABIERTO     |            78,100 |         25 | municipio          | 312 %           |               662,461 |
+| 2022-02-05 | VALLE DEL CAUCA-CONTRALORIA GENERAL DE SANTIAGO DE CALI        | PANAMERICANA LIBRERÍA Y PAPELERÍA S.A. | Alcohol antiséptico  | MERCADO_ABIERTO     |             4,439 |        300 | departamento       | 265 %           |               654,374 |
+| 2020-05-20 | POLICIA METROPOLITANA SANTIAGO DE CALI                         | Tensoactivos SG SAS                    | Alcohol antiséptico  | COV:PA-2            |            28,000 |        107 | nacional           | 119 %           |               589,404 |
+| 2021-06-11 | VALLE DEL CAUCA-UNIDAD DE RENTAS                               | Éxito SA (Almacenes Éxito SA)          | Guantes desechables  | MERCADO_ABIERTO     |            68,900 |         25 | municipio          | 263 %           |               432,461 |
 
 ## Interpretación
-- **IQR (alerta oficial):** conservador. En Cali alerta 8% de las compras observadas, pero solo detecta
-  30% de los sobrecostos del 100 % (×2): los grupos comparables son heterogéneos y el IQR resulta amplio.
-- **Gradient Boosting (P95):** más sensible (48% de detección con +30 % y 67% con ×2) a costa de
-  una tasa base de 12%. Recomendado como señal complementaria y para priorizar revisión.
-- **Consenso** (ambos métodos) = alertas de mayor confianza para la revisión humana.
+- **Validación sintética** (precios de 2025–2026 inflados artificialmente; NO es desempeño real): con +20 % se marca
+  (≥ ATENCIÓN) el 29% de las compras, con +50 % el 48% y con +100 % el 61%. Sin inflar, el
+  13% de las compras observadas ya queda marcada y el 9% va a revisión.
+- **Revisión obligatoria** (RIESGO ALTO o CRÍTICO, límite IQR): 28% con +50 % y 50% con +100 %. El IQR es
+  conservador porque los grupos comparables son heterogéneos; ATENCIÓN (P95 del Gradient Boosting, que considera
+  fecha, cantidad y región) compensa como aviso sin cargar la revisión humana.
+- **Dispersión dentro de los grupos comparables:** la mitad de las compras normales queda más de 30 % sobre la
+  mediana de su grupo (marca, calidad, volumen y lugar varían). No es deriva temporal: con referencias de 2–3 años
+  la tasa de marcas falsas no baja. Por eso ATENCIÓN usa el P95 del Gradient Boosting, que condiciona en el contexto.
+- **Criterio de la guía «+50 % sale marcada»:** se cumple en la validación sintética para el 48% de las compras;
+  sobre la mediana se marca, por ejemplo, la colchoneta (ATENCIÓN con +50 %, RIESGO ALTO con +100 %).
+- **EVIDENCIA INSUFICIENTE** (< 30 compras comparables): va a revisión sin bloquear.
 
 ## Contexto contractual de emergencia en Cali (SECOP)
 | periodo   | fuente          |   contratos |       valor_cop |
@@ -96,8 +118,8 @@ Las referencias excluyen las compras de Cali de los años de estudio (sin autoco
 | 2026      | SECOP II        |        1311 | 141,144,025,341 |
 
 ## Equidad (tasa de alerta IQR por tamaño de proveedor)
-- Validación nacional: {"n_pyme": 1540, "n_no_pyme": 876, "n_sin_dato": 9162, "tasa_alerta_pyme": 0.1318, "tasa_alerta_no_pyme": 0.1142, "ratio_alerta_pyme_vs_no_pyme": 1.155}
-- Cali periodos de estudio: {"n_pyme": 25, "n_no_pyme": 192, "n_sin_dato": 272, "tasa_alerta_pyme": 0.0, "tasa_alerta_no_pyme": 0.1562, "ratio_alerta_pyme_vs_no_pyme": 0.0}
+- Validación nacional: {"n_pyme": 1562, "n_no_pyme": 874, "n_sin_dato": 7024, "tasa_alerta_pyme": 0.1165, "tasa_alerta_no_pyme": 0.1076, "ratio_alerta_pyme_vs_no_pyme": 1.083}
+- Cali periodos de estudio: {"n_pyme": 31, "n_no_pyme": 192, "n_sin_dato": 264, "tasa_alerta_pyme": 0.0, "tasa_alerta_no_pyme": 0.1198, "ratio_alerta_pyme_vs_no_pyme": 0.0}
 
 ## Limitaciones
 - Sin precios unitarios para 2010–2011 (TVEC no existía; SECOP no trae cantidades).

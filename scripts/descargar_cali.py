@@ -30,7 +30,8 @@ DIR = DIR_DATOS_RAW / "cali"
 
 PALABRAS = ["EMERGENCIA", "DAMNIFICAD", "AYUDA HUMANITARIA", "CALAMIDAD", "URGENCIA MANIFIESTA", "INUNDACI",
             "OLA INVERNAL", "COVID", "PANDEMIA", "DESASTRE", "ALBERGUE", "KIT ALIMENTARIO", "MERCADOS"]
-PERSONALES = ("supervisor", "ordenador", "representante", "correo", "telefono", "direccion", "nombre_del_rep",
+PERSONALES = ("supervisor", "ordenador", "representante", "correo", "telefono", "direccion", "direcci_n", "nombre_del_rep",
+              "cuenta", "banco", "sexo_replegal",
               "identificaci_n_representante", "nacionalidad_representante", "domicilio_representante",
               "genero_representante", "n_mero_de_documento", "tipo_de_documento")
 

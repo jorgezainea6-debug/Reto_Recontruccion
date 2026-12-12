@@ -98,7 +98,23 @@ npm run dev        # Next.js en :3000 + FastAPI en :8001
 Flujo para un módulo nuevo: endpoint en `escudo/api/rutas/*.py` → tipo en `lib/tipos.ts` →
 página en `app/<modulo>/page.tsx` con `useApi(...)`.
 
-## Parte analítica: datos vía Croma (Persona 2)
+## Parte analítica (Persona 2): reproducir en 4 comandos
+
+```bash
+pip install -r requirements-dev.txt && cp .env.example .env    # completar CROMA_API_KEY
+python -m scripts.descargar_todo                                # data/raw/ (≈300 créditos Croma + datos.gov.co gratis)
+python -m scripts.preprocess && python -m scripts.entrenar_modelos --version v0.2.0 --sobrescribir
+pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + ClickHouse (opcional; Plan B: Parquet)
+```
+
+- Funciones de integración: `evaluar_precio(...)` y `evaluar_proveedor(...)` en
+  [escudo/modelos/evaluacion.py](escudo/modelos/evaluacion.py) — contrato y ejemplos en
+  [docs/integracion.md](docs/integracion.md); umbrales en [config/policies.json](config/policies.json).
+- Metodología, métricas y limitaciones: [docs/metodologia_modelos.md](docs/metodologia_modelos.md).
+- Los modelos **nunca bloquean**: emiten señales que el motor traduce a aviso o revisión humana.
+- `processed/` se regenera solo desde `raw/`; `data/referencia/` contiene las tablas pequeñas que usa la API.
+
+## Fuentes vía Croma (detalle)
 
 [Croma](https://docs.usecroma.com) da acceso tipado a fuentes públicas de Colombia (SECOP, DANE, BanRep,
 TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py). Clave en `.env` → `CROMA_API_KEY`
@@ -108,7 +124,7 @@ TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py)
 |---|---|---|---|
 | `python -m scripts.descargar_croma territorial` | DANE censo 2018 + IPM municipal (`/co/dane/*`) | `data/referencia/municipios_dane.csv` (versionado) | ~66 |
 | `python -m scripts.descargar_croma ipc` | BanRep IPC total y alimentos (`/co/banrep/series`) | `data/referencia/ipc_banrep.csv` (versionado) | 2 |
-| `python -m scripts.descargar_croma secop` | Contratos SECOP I/II de emergencia (`/co/secop/contracts-search`) | `data/processed/secop_contratos_emergencia.csv` | ≤ tope |
+| `python -m scripts.descargar_croma secop` | Contratos SECOP I/II de emergencia (`/co/secop/contracts-search`) | `data/raw/croma/secop_contratos_emergencia.jsonl` | ≤ tope |
 | `python -m scripts.descargar_croma sanciones` | Multas y sanciones SECOP (`/co/secop/sanctions-search`) | `data/raw/croma/secop_sanciones.jsonl` | ≤ tope |
 
 - Endpoints *dataset* = **1 crédito** por página; *live* (RUES, web search…) = 10. Cada ejecución tiene tope
@@ -116,7 +132,7 @@ TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py)
 - Las búsquedas de Croma devuelven máx. 1.000 filas: el script parte por departamento / año.
 - Después de descargar:
   - `python -m scripts.cargar_dane` → municipios reales en PostgreSQL (conserva marcas de datos sintéticos).
-  - `python -m scripts.init_clickhouse && python -m scripts.cargar_clickhouse` → tablas analíticas
+  - `python -m scripts.cargar_clickhouse --recrear` → tablas `raw_*`, `processed_*` y `results_*`
     (`--dry-run` para probar sin credenciales).
 - **Limitación conocida**: SECOP no trae cantidad ni precio unitario por ítem. Para el Modelo 1 (sobrecostos) hace
   falta TVEC "compras por ítem" (datos.gov.co), que Croma no ofrece. Los contratos SECOP alimentan el Modelo 2
@@ -147,7 +163,7 @@ python -m scripts.descargar_datos_abiertos todo   # TVEC + registro SECOP II (da
 python -m scripts.enriquecer_rues --n 40          # RUES real para una muestra (10 créditos/NIT)
 python -m scripts.ingenieria_datos                # calidad + limpieza + homologación + IPC → data/processed/limpio/
 docker compose --profile analitica up -d clickhouse   # ClickHouse local (opcional, para probar)
-python -m scripts.init_clickhouse && python -m scripts.cargar_clickhouse
+python -m scripts.cargar_clickhouse --recrear   # raw_* · processed_* · results_*
 ```
 
 Librería de estandarización en [escudo/datos/](escudo/datos/): NIT con dígito de verificación, fechas,
@@ -161,16 +177,16 @@ Registro: [escudo/modelos/registro.py](escudo/modelos/registro.py). Un repo de H
 
 | Modelo | Repo | Versión |
 |---|---|---|
-| Modelo 1 · Sobrecostos (foco Cali) | `escudo-sobrecostos-precios` | v0.1.0 — [reporte](docs/modelo1_sobrecostos.md) |
-| Modelo 2 · Anomalías de proveedores | `escudo-anomalias-proveedores` | v0.1.0 (línea base) |
+| Modelo 1 · Sobrecostos (`evaluar_precio`) | `escudo-sobrecostos-precios` | v0.2.0 — [reporte](docs/modelo1_sobrecostos.md) |
+| Modelo 2 · Proveedores atípicos (`evaluar_proveedor`) | `escudo-anomalias-proveedores` | v0.2.0 — [reporte](docs/modelo2_proveedores.md) |
 
 Flujo para una nueva versión:
 
 ```bash
 hf auth login                      # una vez por persona (token con permiso de escritura)
 git commit ...                     # 1. el código del modelo SIEMPRE commiteado antes de entrenar
-python -m scripts.entrenar_anomalias --version v0.2.0             # 2. entrenar y revisar métricas
-python -m scripts.entrenar_anomalias --version v0.2.0 --sobrescribir --publicar   # 3. publicar
+python -m scripts.entrenar_modelos --version v0.3.0               # 2. entrenar ambos y revisar métricas
+python -m scripts.entrenar_modelos --version v0.3.0 --sobrescribir --publicar   # 3. publicar
 ```
 
 ```python

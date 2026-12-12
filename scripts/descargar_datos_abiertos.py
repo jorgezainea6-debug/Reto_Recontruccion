@@ -110,7 +110,8 @@ def tvec(s: requests.Session) -> None:
 
 
 def proveedores(s: requests.Session) -> None:
-    contratos = pd.read_csv(DIR_DATOS_PROC / "secop_contratos_emergencia.csv", dtype=str, usecols=["provider_document"])
+    from scripts.ingenieria_datos import contratos_crudos     # nacional (Croma) + Cali (datos abiertos)
+    contratos = contratos_crudos()
     bases = {normalizar_nit(v)[0] for v in contratos["provider_document"].dropna()} - {None}
     # SECOP II registra el NIT a veces con DV pegado: se consultan ambas formas
     from escudo.datos.normalizacion import calcular_dv

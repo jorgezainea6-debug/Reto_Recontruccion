@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Proveedor from "@/components/Proveedor";
 import Sobrecosto from "@/components/Sobrecosto";
 import { DecisionBadge, EnConstruccion, Encabezado, Tarjeta } from "@/components/ui";
 import { formatoCOP, postApi } from "@/lib/api";
@@ -32,7 +33,7 @@ export default function Asignaciones() {
     cuerpo.estado_rubro = f.get("estado_rubro");
     cuerpo.documentos_validos = f.get("documentos_validos") === "on";
     cuerpo.verificacion_proveedor_oficial = f.get("verificacion_proveedor_oficial") === "on";
-    cuerpo.score_anomalia_proveedor = Number(f.get("score_anomalia_proveedor"));
+    cuerpo.nit_proveedor = String(f.get("nit_proveedor") ?? "");
     try {
       setError(undefined);
       setResultado(await postApi<ResultadoSimulacion>("/asignaciones/simular", cuerpo));
@@ -45,8 +46,8 @@ export default function Asignaciones() {
     <>
       <Encabezado titulo="Asignaciones" subtitulo="Evaluación preventiva ANTES de comprometer recursos" />
       <p className="mb-4 rounded-md bg-institucional-claro px-4 py-2 text-sm text-texto">
-        Simulador del motor de decisión (no guarda nada). El <b>Modelo 1 de sobrecostos</b> evalúa el precio
-        automáticamente: la alerta IQR exige revisión; el aviso de Gradient Boosting es solo informativo.
+        Simulador del motor de decisión (no guarda nada). <b>Modelo 1</b> evalúa el precio y <b>Modelo 2</b> el proveedor:
+        sus señales generan avisos o revisión humana, nunca bloqueos. Solo las reglas presupuestales bloquean.
       </p>
 
       <Tarjeta titulo="Simular asignación">
@@ -80,9 +81,8 @@ export default function Asignaciones() {
               </select>
             </label>
             <label className="text-sm text-texto-2">
-              Score anomalía proveedor (Modelo 2, 0–1)
-              <input name="score_anomalia_proveedor" type="number" min={0} max={1} step={0.01}
-                     defaultValue={0.2} className={entrada} />
+              NIT del proveedor (Modelo 2)
+              <input name="nit_proveedor" defaultValue="" placeholder="Ej.: 900123456" className={entrada} />
             </label>
           </div>
           <div className="flex flex-wrap gap-6 text-sm text-texto">
@@ -109,9 +109,14 @@ export default function Asignaciones() {
               {resultado.avisos.map((a) => <li key={a} className="text-texto-2">ℹ <b>Aviso (no cambia la decisión):</b> {a}</li>)}
             </ul>
           </Tarjeta>
-          {resultado.sobrecosto && (
-            <Tarjeta titulo="Modelo 1 · Sobrecostos">
-              <Sobrecosto e={resultado.sobrecosto} />
+          {resultado.precio && (
+            <Tarjeta titulo="Modelo 1 · Precio (evaluar_precio)">
+              <Sobrecosto e={resultado.precio} />
+            </Tarjeta>
+          )}
+          {resultado.proveedor && (
+            <Tarjeta titulo="Modelo 2 · Proveedor (evaluar_proveedor)">
+              <Proveedor e={resultado.proveedor} />
             </Tarjeta>
           )}
         </>

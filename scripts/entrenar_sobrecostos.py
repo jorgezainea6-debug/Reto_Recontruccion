@@ -41,7 +41,7 @@ NOMBRE = "sobrecostos-precios"
 LIMPIO = DIR_DATOS_PROC / "limpio"
 PRECIOS = LIMPIO / "precios_tvec.parquet"
 CORTE_VALIDACION = pd.Timestamp("2025-01-01")
-FACTORES = [1.0, 1.3, 1.5, 2.0, 3.0]
+FACTORES = [1.0, 1.2, 1.5, 2.0]          # escenarios de la guía: +20 %, +50 %, +100 %
 
 
 def r(x: float, d: int = 4) -> float | None:
@@ -62,9 +62,12 @@ def metricas_gb(ev: pd.DataFrame) -> dict:
 
 def metricas_validacion(ev: pd.DataFrame) -> dict:
     con_ref = ev["nivel_referencia"].notna()
+    estados = ev["estado"].value_counts(normalize=True)
     return {
         "n": int(len(ev)),
         "pct_con_referencia": r(con_ref.mean() * 100, 2),
+        **{f"pct_{e.lower()}": r(estados.get(e, 0.0) * 100, 2)
+           for e in ("NORMAL", "ATENCION", "RIESGO_ALTO", "CRITICO", "EVIDENCIA_INSUFICIENTE")},
         "tasa_alerta_iqr": r(ev.loc[con_ref, "alerta_iqr"].mean()),
         "tasa_alerta_gb": r(ev["alerta_gb"].mean()),
         "tasa_consenso": r(ev.loc[con_ref, "consenso"].mean()),
@@ -81,10 +84,35 @@ def prueba_inyeccion(modelo: ModeloSobrecostos, base: pd.DataFrame) -> list[dict
         x["precio_base"] *= f
         ev = modelo.evaluar(x)
         con_ref = ev["nivel_referencia"].notna()
-        filas.append({"factor": f, "n": int(con_ref.sum()),
+        filas.append({"factor": f, "escenario": "precio observado" if f == 1 else f"+{round((f - 1) * 100)} %",
+                      "validacion": "sintética", "n": int(con_ref.sum()),
+                      "marcada": r(ev.loc[con_ref, "marcada"].mean(), 3),
+                      "revision": r(ev.loc[con_ref, "efecto_motor"].eq("REVISION").mean(), 3),
                       "deteccion_iqr": r(ev.loc[con_ref, "alerta_iqr"].mean(), 3),
                       "deteccion_gb": r(ev.loc[con_ref, "alerta_gb"].mean(), 3),
-                      "deteccion_consenso": r(ev.loc[con_ref, "consenso"].mean(), 3)})
+                      "pct_evidencia_insuficiente": r((~con_ref).mean(), 3)})
+    return filas
+
+
+def sensibilidad_atencion(modelo: ModeloSobrecostos, prueba: pd.DataFrame) -> list[dict]:
+    """Compara reglas de ATENCION: % de compras marcadas con precio observado vs. inflado (validación sintética)."""
+    import copy
+
+    from escudo.modelos.evaluacion import politicas
+    filas = []
+    for pct, gb in [(30, True), (50, True), (100, True), (None, True), (30, False)]:
+        pol = copy.deepcopy(politicas())
+        pol["precio"]["atencion_diferencia_pct"], pol["precio"]["atencion_usa_gradient_boosting"] = pct, gb
+        nombre = " o ".join(([f"mediana + {pct} %"] if pct is not None else []) + (["P95 Gradient Boosting"] if gb else []))
+        fila = {"regla_atencion": nombre}
+        for f in FACTORES:
+            x = prueba.copy()
+            x["precio_base_real"] *= f
+            x["precio_base"] *= f
+            ev = modelo.evaluar(x, pol)
+            c = ev["nivel_referencia"].notna()
+            fila["observado" if f == 1 else f"+{round((f - 1) * 100)} %"] = r(ev.loc[c, "marcada"].mean(), 3)
+        filas.append(fila)
     return filas
 
 
@@ -126,6 +154,14 @@ def contexto_contratos_cali() -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------------------ reporte
+def md_pct(df: pd.DataFrame, columnas: list[str]) -> pd.DataFrame:
+    d = df.copy()
+    for c in columnas:
+        if c in d:
+            d[c] = d[c].map(lambda v: "—" if v is None or pd.isna(v) else f"{v * 100:.1f} %")
+    return d
+
+
 def md_tabla(df: pd.DataFrame) -> str:
     if not len(df):
         return "_Sin datos_"
@@ -133,11 +169,13 @@ def md_tabla(df: pd.DataFrame) -> str:
 
 
 def escribir_reporte(version, val, val_cali, inyeccion, eq_nal, eq_cali, por_periodo, niveles, top, contexto,
-                     n_entr, ruta) -> None:
+                     n_entr, ruta, sens_atencion=()) -> None:
     periodos_md = "\n".join(f"- **{k}** — {v['contexto']}" for k, v in PERIODOS.items())
     inj = {f["factor"]: f for f in inyeccion}
-    tasa_iqr_base, det_iqr_2 = inj[1.0]["deteccion_iqr"], inj[2.0]["deteccion_iqr"]
-    tasa_gb_base, det_gb_13, det_gb_2 = inj[1.0]["deteccion_gb"], inj[1.3]["deteccion_gb"], inj[2.0]["deteccion_gb"]
+    pol_min = __import__("escudo.modelos.evaluacion", fromlist=["politicas"]).politicas()["precio"]["min_observaciones"]
+    base_m, base_r = inj[1.0]["marcada"], inj[1.0]["revision"]
+    m20, m50, m100 = inj[1.2]["marcada"], inj[1.5]["marcada"], inj[2.0]["marcada"]
+    r50, r100 = inj[1.5]["revision"], inj[2.0]["revision"]
     texto = f"""# Modelo 1 · Detección de sobrecostos — {MUNICIPIO} (`{version}`)
 
 _Generado por `python -m scripts.entrenar_sobrecostos` el {date.today()}._
@@ -163,11 +201,16 @@ tiene precios unitarios** y no puede evaluarse con este modelo; para esos años 
 |---|---|---|
 """ + "\n".join(f"| `{k}` | {val.get(k)} | {val_cali.get(k)} |" for k in val) + f"""
 
-## Prueba de detección (precios reales de Cali inflados artificialmente)
-Factor 1,0 = precios observados (tasa de alerta base). Los demás miden la capacidad de detectar sobrecostos de
-ese tamaño.
+## Validación sintética de detección (entrena < 2025, prueba 2025–2026 con precios inflados)
+**Rotulado: validación sintética.** Mide qué fracción de compras con sobrecosto simulado recibe una señal; no es
+una medida de desempeño sobre casos reales. «marcada» = ATENCIÓN o más; «revision» = RIESGO ALTO o CRÍTICO.
 
-{md_tabla(pd.DataFrame(inyeccion))}
+{md_tabla(md_pct(pd.DataFrame(inyeccion).drop(columns=["factor"]), ["marcada", "revision", "deteccion_iqr", "deteccion_gb", "pct_evidencia_insuficiente"]))}
+
+### Sensibilidad de la regla ATENCIÓN (validación sintética, % de compras marcadas)
+Se elige la regla con menos falsas marcas sobre precios observados y mejor aumento al inflar el precio.
+
+{md_tabla(md_pct(pd.DataFrame(sens_atencion), [c for c in pd.DataFrame(sens_atencion).columns if c != "regla_atencion"]))}
 
 ## Resultados en Cali por periodo
 Las referencias excluyen las compras de Cali de los años de estudio (sin autocomparación).
@@ -182,11 +225,18 @@ Las referencias excluyen las compras de Cali de los años de estudio (sin autoco
 {md_tabla(top)}
 
 ## Interpretación
-- **IQR (alerta oficial):** conservador. En Cali alerta {tasa_iqr_base:.0%} de las compras observadas, pero solo detecta
-  {det_iqr_2:.0%} de los sobrecostos del 100 % (×2): los grupos comparables son heterogéneos y el IQR resulta amplio.
-- **Gradient Boosting (P95):** más sensible ({det_gb_13:.0%} de detección con +30 % y {det_gb_2:.0%} con ×2) a costa de
-  una tasa base de {tasa_gb_base:.0%}. Recomendado como señal complementaria y para priorizar revisión.
-- **Consenso** (ambos métodos) = alertas de mayor confianza para la revisión humana.
+- **Validación sintética** (precios de 2025–2026 inflados artificialmente; NO es desempeño real): con +20 % se marca
+  (≥ ATENCIÓN) el {m20:.0%} de las compras, con +50 % el {m50:.0%} y con +100 % el {m100:.0%}. Sin inflar, el
+  {base_m:.0%} de las compras observadas ya queda marcada y el {base_r:.0%} va a revisión.
+- **Revisión obligatoria** (RIESGO ALTO o CRÍTICO, límite IQR): {r50:.0%} con +50 % y {r100:.0%} con +100 %. El IQR es
+  conservador porque los grupos comparables son heterogéneos; ATENCIÓN (P95 del Gradient Boosting, que considera
+  fecha, cantidad y región) compensa como aviso sin cargar la revisión humana.
+- **Dispersión dentro de los grupos comparables:** la mitad de las compras normales queda más de 30 % sobre la
+  mediana de su grupo (marca, calidad, volumen y lugar varían). No es deriva temporal: con referencias de 2–3 años
+  la tasa de marcas falsas no baja. Por eso ATENCIÓN usa el P95 del Gradient Boosting, que condiciona en el contexto.
+- **Criterio de la guía «+50 % sale marcada»:** se cumple en la validación sintética para el {m50:.0%} de las compras;
+  sobre la mediana se marca, por ejemplo, la colchoneta (ATENCIÓN con +50 %, RIESGO ALTO con +100 %).
+- **EVIDENCIA INSUFICIENTE** (< {pol_min} compras comparables): va a revisión sin bloquear.
 
 ## Contexto contractual de emergencia en Cali (SECOP)
 {md_tabla(contexto)}
@@ -277,10 +327,16 @@ def main() -> None:
     cali["periodo"] = cali["fecha"].dt.year.map(periodo_de)
     cali["valor_compra_cop"] = cali["precio_unitario"] * cali["cantidad"]
     eq_cali = equidad(cali, proveedores)
-    inyeccion = prueba_inyeccion(m_est, validas[es_estudio])
+    inyeccion = prueba_inyeccion(m_val, te)                                  # guía: separado por tiempo
+    inyeccion_cali = prueba_inyeccion(m_est, validas[es_estudio])
+    sens_atencion = sensibilidad_atencion(m_val, te)
 
     por_periodo = cali.groupby("periodo").agg(
         compras=("alerta_iqr", "size"), con_referencia=("nivel_referencia", lambda s: int(s.notna().sum())),
+        atencion=("estado", lambda s: int((s == "ATENCION").sum())),
+        riesgo_alto=("estado", lambda s: int((s == "RIESGO_ALTO").sum())),
+        critico=("estado", lambda s: int((s == "CRITICO").sum())),
+        evidencia_insuficiente=("estado", lambda s: int((s == "EVIDENCIA_INSUFICIENTE").sum())),
         alertas_iqr=("alerta_iqr", "sum"), alertas_gb=("alerta_gb", "sum"), consenso=("consenso", "sum"),
         valor_compras_cop=("valor_compra_cop", "sum"), exceso_estimado_cop=("exceso_estimado_cop", "sum"),
     ).reset_index()
@@ -312,7 +368,8 @@ def main() -> None:
         "politica": "C: alerta IQR → REVISION obligatoria; Gradient Boosting → aviso informativo",
         "municipio_foco": {"cod_dane": COD_DANE, "nombre": MUNICIPIO},
         "periodos": PERIODOS, "n_entrenamiento": m_final.n_entrenamiento, "referencias": len(m_final.referencias),
-        "validacion": {"nacional": val, "cali": val_cali}, "inyeccion": inyeccion,
+        "validacion": {"nacional": val, "cali": val_cali}, "inyeccion": inyeccion, "inyeccion_cali": inyeccion_cali, "sensibilidad_atencion": sens_atencion,
+        "politica_umbrales": __import__("escudo.modelos.evaluacion", fromlist=["politicas"]).politicas()["precio"],
         "por_periodo": _registros(por_periodo), "niveles": _registros(niveles), "top": _registros(top),
         "contexto": _registros(contexto), "equidad": {"nacional": eq_nal, "cali": eq_cali},
     }
@@ -332,8 +389,8 @@ def main() -> None:
         variables=["producto_normalizado", "grupo_comparacion", "unidad_comparacion", "rubro", "cod_departamento",
                    "regla_presentacion", "anio_decimal", "log_cantidad", "es_municipio_foco"],
         metricas={**{f"val_{k}": v for k, v in val.items()}, **{f"cali_val_{k}": v for k, v in val_cali.items()},
-                  **{f"deteccion_iqr_x{f['factor']}": f["deteccion_iqr"] for f in inyeccion},
-                  **{f"deteccion_gb_x{f['factor']}": f["deteccion_gb"] for f in inyeccion},
+                  **{f"sintetica_marcada_x{f['factor']}": f["marcada"] for f in inyeccion},
+                  **{f"sintetica_revision_x{f['factor']}": f["revision"] for f in inyeccion},
                   "referencias": len(m_final.referencias), "n_entrenamiento": m_final.n_entrenamiento},
         parametros={"min_obs_referencia": m_final.min_obs, "niveles": ["municipio", "departamento", "nacional"],
                     "municipio_foco": COD_DANE, "cuantiles_gb": list(CUANTILES), "corte_validacion": str(CORTE_VALIDACION.date()),
@@ -350,7 +407,7 @@ def main() -> None:
     )
     carpeta = guardar_modelo(m_final, ficha, sobrescribir=a.sobrescribir)
     escribir_reporte(a.version, val, val_cali, inyeccion, eq_nal, eq_cali, por_periodo, niveles, top, contexto,
-                     m_final.n_entrenamiento, RAIZ / "docs" / "modelo1_sobrecostos.md")
+                     m_final.n_entrenamiento, RAIZ / "docs" / "modelo1_sobrecostos.md", sens_atencion)
 
     print("Validación nacional:", val)
     print("Validación Cali:", val_cali)

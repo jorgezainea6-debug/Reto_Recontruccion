@@ -49,7 +49,7 @@ def referencia_precios(precios: Iterable[float | None]) -> ReferenciaPrecio | No
     )
 
 
-def evaluar_precio(precio_ofertado: float, ref: ReferenciaPrecio | None) -> dict:
+def comparar_con_referencia(precio_ofertado: float, ref: ReferenciaPrecio | None) -> dict:
     """Devuelve la alerta y el detalle para auditoría / ClickHouse."""
     if ref is None:
         return {"alerta": False, "motivo": "Sin referencia suficiente", "modelo": NOMBRE_MODELO,

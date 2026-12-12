@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import LaboratorioProveedores from "@/components/LaboratorioProveedores";
 import LaboratorioSobrecostos from "@/components/LaboratorioSobrecostos";
 import { EnConstruccion, Encabezado, Tarjeta } from "@/components/ui";
 
@@ -15,7 +16,7 @@ const PESTANAS: Record<string, React.ReactNode> = {
   ),
   EDA: <p>Análisis exploratorio de precios históricos (ClickHouse).</p>,
   "M1 · Sobrecostos": <LaboratorioSobrecostos />,
-  "M2 · Anomalías proveedores": <p>Pendiente de definición.</p>,
+  "M2 · Anomalías proveedores": <LaboratorioProveedores />,
   "M3 · Prioridad territorial": <p>Pendiente de definición.</p>,
   "M4 · Equidad": <p>Pendiente de definición.</p>,
   Limitaciones: <p>Pendiente.</p>,
@@ -35,7 +36,7 @@ export default function Laboratorio() {
           </button>
         ))}
       </div>
-      {activa === "M1 · Sobrecostos"
+      {activa === "M1 · Sobrecostos" || activa === "M2 · Anomalías proveedores"
         ? PESTANAS[activa]
         : <Tarjeta><div className="text-sm text-texto">{PESTANAS[activa]}</div></Tarjeta>}
       <EnConstruccion responsable="Persona 2" pendientes={[
