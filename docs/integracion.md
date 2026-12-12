@@ -97,7 +97,8 @@ _Salida real de la versión v0.2.0 (NIT anonimizado en el documento)._
   `HISTORIAL_INSUFICIENTE`, sin score.
 - **Sin `fecha_corte`,** o con una fecha posterior a la de los datos, usa la tabla precalculada
   `data/referencia/proveedores_evaluados.csv`. En esa tabla el NIT está guardado como huella SHA-256 y no hay
-  nombres.
+  nombres. Es seudonimización, no anonimización: quien conoce un NIT puede consultarlo (es el uso previsto) y los
+  datos de origen son públicos en SECOP.
 - **Con una `fecha_corte` anterior** recalcula variables, población de referencia y modelo solo con datos hasta
   esa fecha. Requiere pandas y scikit-learn: en Vercel responde 422 con el motivo.
 
