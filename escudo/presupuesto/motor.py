@@ -76,7 +76,7 @@ class ContextoAsignacion:
     verificacion_proveedor_oficial: bool = False
     alerta_sobrecosto: bool = False
     score_anomalia_proveedor: float | None = None
-    umbral_anomalia: float = 0.7
+    umbral_anomalia: float = 0.95   # score = percentil (ver metadata del modelo anomalias-proveedores)
     indice_prioridad_municipio: float | None = None
     umbral_prioridad_baja: float = 0.2
 

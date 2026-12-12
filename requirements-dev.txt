@@ -8,6 +8,7 @@ numpy>=1.24
 scikit-learn>=1.3
 scipy>=1.10
 joblib>=1.3
+huggingface_hub>=1.0      # registro y versionado de modelos
 plotly>=5.18
 requests>=2.31
 

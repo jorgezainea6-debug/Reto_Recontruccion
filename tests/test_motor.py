@@ -72,7 +72,7 @@ def test_ml_no_anula_bloqueo():
 
 def test_senales_llevan_a_revision():
     assert evaluar_asignacion(ctx(alerta_sobrecosto=True)).decision == Decision.REVISION
-    assert evaluar_asignacion(ctx(score_anomalia_proveedor=0.9)).decision == Decision.REVISION
+    assert evaluar_asignacion(ctx(score_anomalia_proveedor=0.97)).decision == Decision.REVISION
     assert evaluar_asignacion(ctx(verificacion_proveedor_oficial=False)).decision == Decision.REVISION
 
 
