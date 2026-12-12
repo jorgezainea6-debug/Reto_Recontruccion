@@ -122,6 +122,13 @@ TerriData, RUES…). Cliente: [escudo/fuentes/croma.py](escudo/fuentes/croma.py)
   falta TVEC "compras por ítem" (datos.gov.co), que Croma no ofrece. Los contratos SECOP alimentan el Modelo 2
   (anomalías de proveedores) y las sanciones son una señal de riesgo.
 
+## Alcance del estudio
+
+**Santiago de Cali (DANE 76001)** en tres periodos de emergencia, definidos en
+[escudo/datos/alcance.py](escudo/datos/alcance.py): 2010–2011 (ola invernal / La Niña), 2020–2022 (COVID-19,
+La Niña, paro nacional) y 2026 (actual). Contratos de Cali: `python -m scripts.descargar_cali`.
+Modelo 1: `python -m scripts.entrenar_sobrecostos --version vX.Y.Z` (ver [reporte](docs/modelo1_sobrecostos.md)).
+
 ## Ingeniería de datos (Persona 2)
 
 Fuentes, viabilidad y créditos: [docs/fuentes_datos.md](docs/fuentes_datos.md) ·
@@ -146,6 +153,7 @@ Registro: [escudo/modelos/registro.py](escudo/modelos/registro.py). Un repo de H
 
 | Modelo | Repo | Versión |
 |---|---|---|
+| Modelo 1 · Sobrecostos (foco Cali) | `escudo-sobrecostos-precios` | v0.1.0 — [reporte](docs/modelo1_sobrecostos.md) |
 | Modelo 2 · Anomalías de proveedores | `escudo-anomalias-proveedores` | v0.1.0 (línea base) |
 
 Flujo para una nueva versión:
