@@ -70,7 +70,7 @@ Montos en pesos colombianos (COP). Precios reales en pesos constantes de **2026-
 - `items_descargados`: 110910
 - `items_duplicados_exactos_eliminados`: 2629
 - `pct_items_con_orden`: 95.0
-- `items_clasificados_en_catalogo`: 41741
+- `items_clasificados_en_catalogo`: 41740
 - `pct_items_clasificados`: 38.55
 - `pct_presentacion_detectada`: 87.99
 - `pct_validos_para_referencia`: 87.77
@@ -83,9 +83,9 @@ Montos en pesos colombianos (COP). Precios reales en pesos constantes de **2026-
 - `rango_fechas`: ['2014-11-26', '2026-12-01']
 - `precio_real_base`: 2026-11
 
-**Ítems por producto:** {"JABON": 5106, "ALCOHOL_ANTISEPTICO": 4929, "TAPABOCAS": 4177, "AZUCAR": 3969, "PAPEL_HIGIENICO": 3721, "AGUA_POTABLE": 3687, "GUANTES": 3599, "GEL_ANTIBACTERIAL": 2234, "PANELA": 1596, "COLCHONETA": 1261, "BOTIQUIN": 1091, "KIT_ASEO": 880, "ACEITE_COCINA": 832, "TAPABOCAS_N95": 710, "LECHE_POLVO": 662, "FRAZADA_COBIJA": 568, "ARROZ": 542, "ATUN": 462, "FRIJOL": 448, "CARPA": 417, "LENTEJA": 306, "TANQUE_AGUA": 302, "HAMACA": 114, "TOLDILLO": 76, "PASTILLA_POTABILIZADORA": 25, "KIT_ALIMENTARIO": 16, "SUERO_ORAL": 11}
+**Ítems por producto:** {"JABON": 5106, "ALCOHOL_ANTISEPTICO": 4929, "TAPABOCAS": 4177, "AZUCAR": 3968, "PAPEL_HIGIENICO": 3721, "AGUA_POTABLE": 3687, "GUANTES": 3599, "GEL_ANTIBACTERIAL": 2234, "PANELA": 1596, "COLCHONETA": 1261, "BOTIQUIN": 1091, "KIT_ASEO": 880, "ACEITE_COCINA": 832, "TAPABOCAS_N95": 710, "LECHE_POLVO": 662, "FRAZADA_COBIJA": 568, "ARROZ": 542, "ATUN": 462, "FRIJOL": 448, "CARPA": 417, "LENTEJA": 306, "TANQUE_AGUA": 302, "HAMACA": 114, "TOLDILLO": 76, "PASTILLA_POTABILIZADORA": 25, "KIT_ALIMENTARIO": 16, "SUERO_ORAL": 11}
 
-**Reglas de presentación:** {"unidad": 14083, "acuerdo_marco_xN": 12815, "peso": 3732, "volumen": 3174, "unidad_x_paquete": 2925, "sin_volumen": 2009, "sin_peso": 1492, "uom_no_comparable": 1319, "acuerdo_marco_sin_n": 192}
+**Reglas de presentación:** {"unidad": 14083, "acuerdo_marco_xN": 12815, "peso": 3732, "volumen": 3174, "unidad_x_paquete": 2925, "sin_volumen": 2009, "sin_peso": 1491, "uom_no_comparable": 1319, "acuerdo_marco_sin_n": 192}
 
 ### TVEC — órdenes de compra (datos.gov.co rgxm-mmea)
 

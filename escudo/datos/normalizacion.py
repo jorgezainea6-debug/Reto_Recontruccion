@@ -27,6 +27,8 @@ def reparar_texto(s: object) -> str | None:
     if s is None or (isinstance(s, float) and np.isnan(s)):
         return None
     s = str(s)
+    # 'Í' (C3 8D) y 'Ý' pierden su segundo byte en la fuente → 'Ã\ufffd': no es reversible, se infiere 'Í'
+    s = s.replace("Ã\ufffd", "Í").replace("Ã\x8d", "Í")
     if _MOJIBAKE.search(s):
         try:
             s = s.encode("latin-1").decode("utf-8")

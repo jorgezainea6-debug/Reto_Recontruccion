@@ -37,6 +37,7 @@ def test_normalizar_nit(entrada, esperado):
 # ---------------------------------------------------------------- texto, fechas, montos
 def test_reparar_mojibake():
     assert reparar_texto("DÃ­a") == "Día"
+    assert reparar_texto("ALCALDÃ\ufffdA DE SANTIAGO DE CALI") == "ALCALDÍA DE SANTIAGO DE CALI"
     assert texto_clave("  Bogotá,  D.C. ") == "BOGOTA, D.C."
 
 
