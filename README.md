@@ -1,5 +1,8 @@
 # 🛡️ ESCUDO RECONSTRUCCIÓN
 
+> **Backend de Fase A en TypeScript** · Consulta la [configuración de Neon y los contratos de integración](docs/CONTRATOS_INTEGRACION.md) y el [modelo relacional](docs/MODELO_DATOS.md).
+> Los comandos `npm run db:*` usan el esquema `escudo` y `.env.local`. Las instrucciones de FastAPI y Docker de este README corresponden al modelo anterior en `public`.
+
 Plataforma GovTech de **control preventivo** para la gestión, protección, distribución y trazabilidad
 de recursos destinados a emergencias y reconstrucción en Colombia.
 
