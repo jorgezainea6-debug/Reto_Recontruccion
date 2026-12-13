@@ -44,10 +44,10 @@ export default function GraficoEquidad({ grupos }: { grupos: GrupoEquidad[] }) {
   return (
     <Grafico data={data} alto={Math.max(220, 70 * grupos.length + 90)} layout={{
       barmode: "group", bargap: 0.3, bargroupgap: 0.08,
-      margin: { t: 10, r: 20, b: 50, l: 190 },
+      margin: { t: 40, r: 20, b: 50, l: 190 },
       xaxis: { title: { text: "Tasa sobre las solicitudes del grupo (%)" }, range: [0, 100], ticksuffix: " %" },
       yaxis: { autorange: "reversed", automargin: true },
-      legend: { orientation: "h", y: -0.25 },
+      legend: { orientation: "h", x: 0, y: 1.02, yanchor: "bottom" },
     }} />
   );
 }

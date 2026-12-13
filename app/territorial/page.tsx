@@ -92,24 +92,6 @@ function Panel({ emergencia }: { emergencia: string }) {
           ]} layout={{ barmode: "group", yaxis: { title: { text: elegido[1] } } }} />
         </Tarjeta>
       )}
-
-      <Tarjeta titulo="Cobertura por necesidad">
-        <TablaApi filas={filtradas} clave={x => x.necesidad_id} columnas={[
-          { titulo: "Municipio", celda: x => <>{x.municipio.nombre}<br /><span className="text-xs text-texto-3">{x.municipio.id} · {x.municipio.departamento} · </span>
-            {esSintetico(x.municipio) ? <span className="text-xs font-semibold text-amber-900">sintético</span> : <span className="text-xs font-semibold text-teal-800">DIVIPOLA</span>}</> },
-          { titulo: "Producto", celda: x => <>{x.producto.nombre}<br /><span className="text-xs text-texto-3">{x.rubro.codigo} · {x.unidad}</span></> },
-          { titulo: "Periodo", celda: x => <span className="text-xs">{x.periodo.inicio} – {x.periodo.fin}</span> },
-          { titulo: "Urgencia", celda: x => x.urgencia, derecha: true },
-          { titulo: "Necesaria", celda: x => numero(x.cantidad_necesaria), derecha: true },
-          { titulo: "Asignada", celda: x => numero(x.cantidad_asignada_vigente), derecha: true },
-          { titulo: "Recibida", celda: x => numero(x.cantidad_recibida_validada), derecha: true },
-          { titulo: "Brecha asignación", celda: x => numero(x.brecha_asignacion), derecha: true },
-          { titulo: "Brecha entrega", celda: x => numero(x.brecha_entrega), derecha: true },
-          { titulo: "Cobertura", celda: x => `${x.cobertura} %`, derecha: true },
-          { titulo: "Estado", celda: x => <><Estado valor={x.estado} />{x.alerta && <div className="text-xs text-amber-900">{x.alerta}</div>}</> },
-        ]} />
-      </Tarjeta>
-
       {eq.datos && (
         <Tarjeta titulo="Equidad del control (una fila por solicitud única)">
           <div className="mb-3 flex flex-wrap items-end gap-3">
@@ -139,6 +121,31 @@ function Panel({ emergencia }: { emergencia: string }) {
         </Tarjeta>
       )}
       {eq.error && <Cargando cargando={false} error={eq.error} />}
+      {!puede("COORDINADOR", "REVISOR", "AUDITOR") && (
+        <Tarjeta titulo="Equidad del control">
+          <p className="text-sm text-texto-2">Los indicadores de equidad están disponibles para los roles coordinador, revisor y auditor.</p>
+        </Tarjeta>
+      )}
+
+      <Tarjeta titulo="Cobertura por necesidad">
+        <TablaApi filas={filtradas} clave={x => x.necesidad_id} columnas={[
+          { titulo: "Municipio", celda: x => <div className="whitespace-nowrap">{x.municipio.nombre}
+            <div className="text-xs text-texto-3">{x.municipio.id} · {esSintetico(x.municipio)
+              ? <span className="font-semibold text-amber-900">sintético</span>
+              : <>{x.municipio.departamento} · <span className="font-semibold text-teal-800">DIVIPOLA</span></>}</div></div> },
+          { titulo: "Producto", celda: x => <>{x.producto.nombre}<br /><span className="text-xs text-texto-3">{x.rubro.codigo} · {x.unidad}</span></> },
+          { titulo: "Periodo", celda: x => <span className="whitespace-nowrap text-xs">{x.periodo.inicio}<br />{x.periodo.fin}</span> },
+          { titulo: "Urgencia", celda: x => x.urgencia, derecha: true },
+          { titulo: "Necesaria", celda: x => numero(x.cantidad_necesaria), derecha: true },
+          { titulo: "Asignada", celda: x => numero(x.cantidad_asignada_vigente), derecha: true },
+          { titulo: "Recibida", celda: x => numero(x.cantidad_recibida_validada), derecha: true },
+          { titulo: "Brecha asignación", celda: x => numero(x.brecha_asignacion), derecha: true },
+          { titulo: "Brecha entrega", celda: x => numero(x.brecha_entrega), derecha: true },
+          { titulo: "Cobertura", celda: x => `${x.cobertura} %`, derecha: true },
+          { titulo: "Estado", celda: x => <><Estado valor={x.estado} />{x.alerta && <div className="text-xs text-amber-900">{x.alerta}</div>}</> },
+        ]} />
+      </Tarjeta>
+
     </>
   );
 }
