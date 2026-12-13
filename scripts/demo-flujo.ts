@@ -228,7 +228,7 @@ check("Identidades contables en PostgreSQL", "total − asignado = saldo; asigna
 // 16. Auditoría y outbox.
 const audit = need(await auditor.get("/auditoria", { emergencia_id: e, limite: 100 }), "auditoría");
 const rows: any[] = Array.isArray(audit) ? audit : audit.eventos ?? audit.items ?? [];
-check("Auditoría de la emergencia", "eventos encadenados por cada operación", `${rows.length} registros; tipos ${[...new Set(rows.map(r => r.tipo ?? r.accion))].slice(0, 12).join(",")}`, rows.length > 10);
+check("Auditoría de la emergencia", "un registro por cada operación", `${rows.length} registros; tipos ${[...new Set(rows.map(r => r.tipo ?? r.accion))].slice(0, 12).join(",")}`, rows.length > 10);
 const { rows: [ob] } = await pool.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE estado='PENDIENTE')::int AS pendientes,
   count(DISTINCT tipo_evento)::int AS tipos FROM escudo.outbox WHERE payload->>'emergencia_id'=$1`, [e]).catch(err => ({ rows: [{ error: err.code }] }));
 check("Eventos en outbox para ClickHouse", "eventos PENDIENTE (ClickHouse no configurado: no se envían)", JSON.stringify(ob), (ob?.total ?? 0) > 0);

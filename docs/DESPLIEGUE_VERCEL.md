@@ -1,6 +1,8 @@
 # Despliegue en Vercel · preparación del Preview
 
-> **No se ha ejecutado nada en Vercel.** El push, la creación del proyecto, las variables, el despliegue, los cron jobs y los servicios de pago requieren autorización explícita. Las migraciones se aplican a mano y nunca durante el build.
+> **Estado al 13/12/2026:** las ramas `Backper1` e `integracion/escudo-final` están publicadas en GitHub. **No se ha ejecutado nada en Vercel**: no hay proyecto, variables ni despliegue. Lo verificado es local.
+>
+> La creación del proyecto, las variables, el despliegue, los cron jobs y los servicios de pago requieren autorización explícita: el push ya se hizo con autorización. Las migraciones se aplican a mano y nunca durante el build.
 
 ## Qué se despliega
 
@@ -13,7 +15,11 @@
 | Sesiones | Cookie HttpOnly firmada con HMAC (`SESSION_SECRET`), `SameSite=Strict`, `Secure` en https y 1 hora de validez | Sí |
 | Consumidor del outbox | **No se despliega.** `npm run sync:events` procesa lotes finitos y termina | Solo con dobles de prueba |
 
-El runtime de Python lo elige Vercel por defecto, porque el repositorio no fija versión. En local se probó con Python 3.11. Conviene revisar en el registro del build la versión usada.
+**Versión de Python.** Vercel admite Python 3.12 (la predeterminada), 3.13 y 3.14; **no admite 3.11**.
+
+- El repositorio fija **3.12** en `.python-version` (commit `81cb984`).
+- En local se verificó con Python 3.12 y solo `requirements.txt`: salud 200, precio, proveedor y 422 ante una entrada inválida.
+- Falta confirmar la versión en el registro del build del Preview.
 
 `.vercelignore` excluye `data/raw`, `data/processed`, `notebooks`, `tests`, `scripts`, `sql` y los entornos virtuales. El código de ejecución de Next no importa nada de `scripts/`; `database/demo-ids.ts` sí se sube.
 
@@ -57,7 +63,7 @@ El backend (una función de Next) llama a los modelos por HTTP en `ML_API_URL`, 
 
 Ninguna variable lleva el prefijo `NEXT_PUBLIC_`: el navegador no recibe secretos.
 
-## Procedimiento 1: publicar la rama (requiere autorización)
+## Procedimiento 1: publicar la rama (hecho el 13/12/2026)
 
 ```bash
 git switch integracion/escudo-final
@@ -71,11 +77,16 @@ git push origin Backper1                     # sube 9cbbc6e (documentos de Neon)
 
 ## Procedimiento 2: Preview en Vercel (requiere autorización)
 
-1. En Vercel, importar el repositorio. Vercel detecta el framework Next.js y la función `api/index.py`.
+1. Crear el proyecto. Hay dos formas:
+   - **Git:** el repositorio pertenece a la cuenta de Persona 3, que debe instalar la app de Vercel en GitHub.
+   - **CLI:** `vercel deploy` sin `--prod`, desde un worktree limpio de la rama.
+
+   En ambos casos, **fijar el Framework Preset en Next.js**: un preset de Python tendría prioridad sobre las funciones de `/api`. La función `api/index.py` se detecta sola.
 2. Configurar las variables **solo para Preview**: las obligatorias de la tabla, más `ML_API_URL=mismo-despliegue` y `ML_TIMEOUT_MS=8000`.
    - No poner valores de producción.
    - Si se quiere la serie `SIM-`, añadir `DIAN_SIM_SECRET`.
-3. Si Deployment Protection está activa, activar *Protection Bypass for Automation* y comprobar que `VERCEL_AUTOMATION_BYPASS_SECRET` llega al entorno.
+3. Para el acceso del jurado, usar un *Shareable Link* o invitar una cuenta. **No desactivar Deployment Protection.**
+   Si Deployment Protection está activa, activar *Protection Bypass for Automation* y comprobar que `VERCEL_AUTOMATION_BYPASS_SECRET` llega al entorno.
 4. Desplegar la rama `integracion/escudo-final`, ya sea con el push o con `vercel deploy` sin `--prod`.
 5. Verificar **solo con lecturas**:
    - `GET /api/health`;

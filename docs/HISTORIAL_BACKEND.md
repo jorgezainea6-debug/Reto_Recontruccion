@@ -6,11 +6,13 @@ Registro cronológico de lo que se construyó, se ejecutó y se verificó en el 
 
 | Elemento | Estado |
 |---|---|
-| Rama de trabajo | `Backper1` (rama oficial de Persona 1) |
+| Ramas | `Backper1` (rama oficial de Persona 1, Fases A–C) y `integracion/escudo-final` (Fase D e integración de las tres personas), ambas publicadas en GitHub. `main` sin cambios. |
 | Migraciones | 001 a 006 en Neon **development** (004–006 aplicadas el 13/12/2026 con autorización) y en las bases locales |
 | Producción de Neon | Sin cambios |
-| Pruebas | 126/126 contra PostgreSQL local aislado (`escudo_test`) |
-| `typecheck`, `lint` y `build` | Sin errores |
+| Pruebas | Vitest 134/134 y pytest 83 pasadas + 5 omitidas, contra PostgreSQL local aislado (`escudo_test`, puerto 5433) |
+| `typecheck`, `lint` y `build` | Sin errores (lint: 4 advertencias en un archivo obsoleto de Persona 3) |
+| Vercel | Sin despliegue. Python 3.12 fijado y verificado en local ([DESPLIEGUE_VERCEL.md](DESPLIEGUE_VERCEL.md)) |
+| Estado consolidado | [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md) y [CIERRE_PERSONA_1.md](CIERRE_PERSONA_1.md) |
 | ClickHouse | No conectado (`NOT_CONFIGURED`). El motor funciona sin él; `npm run sync:events` queda listo para cuando se configure. |
 | Cuadre de la emergencia demo | 1.000 M de presupuesto, 720 M asignados, 280 M de saldo global y 230 M disponibles para operar |
 
@@ -92,7 +94,7 @@ Además, `scripts/setup-demo.ts` ahora completa el mapa `DEMO_CREDENTIALS` agreg
 - Migración 003 aplicada en Neon development: 8 usuarios, 3 migraciones y cuadre intacto. Una prueba de solo lectura contra Neon (inicio de sesión como auditor, presupuesto, auditoría paginada y cierre de sesión) funcionó.
 - `typecheck`, `lint` y `build` sin errores.
 
-## Unión con la rama `frontend` (Persona 3), pendiente de publicar
+## Unión con la rama `frontend` (Persona 3), primer intento (histórico)
 
 La rama `frontend` no comparte historia con las demás y guarda el proyecto dentro de `Reto_Recontruccion-main/`. Se preparó una unión en la rama local `integracion/backend-frontend` (commit `4dd872c`):
 
@@ -100,7 +102,7 @@ La rama `frontend` no comparte historia con las demás y guarda el proyecto dent
 - Se corrigieron tres errores de compilación que ya venían en su rama, sin cambiar el comportamiento: una llave faltante en `app/page.tsx`, una condición nula en `app/territorial/page.tsx` y un uso de `.length` sobre un objeto en `app/asignaciones/page.tsx`.
 - Verificación: 72/72 pruebas del backend, 16/16 de Python, `typecheck`, `lint` y `build`.
 
-Esa rama todavía **no incluye** el commit `ae54845` y no se ha publicado. Antes de publicarla hay que traerle los cambios de `Backper1` y decidir con el equipo cómo llega a `main`.
+Esa rama quedó como antecedente. La unión definitiva se hizo en la Fase D, en `integracion/escudo-final` (commit `8b21b1c`), que aplica los mismos archivos sobre la Fase C.
 
 ## Fase C: control documental, modelos, revisión, outbox, necesidades y reactivación (13/12/2026)
 
@@ -163,11 +165,12 @@ Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica
 
 ### Cierre técnico (13/12/2026)
 
-- **Commits locales, sin push:**
+- **Commits (publicados en GitHub el 13/12/2026, sin force y sin merge a `main`):**
   - `8b21b1c`: integración. Merge de `parte_analitica` con el frontend aplicado como parche; `4dd872c` no se añadió como padre.
   - `9cbbc6e` en `Backper1`: documentos de Neon.
   - `1dc4b27`: merge de `Backper1` en la integración.
-  - Commit de cierre técnico.
+  - `92d7668`: cierre técnico de la Fase D.
+  - `81cb984`: Python 3.12 fijado para la función `api/index.py` (Vercel no admite 3.11).
 - **Demostración reproducible:**
   - Serie DIAN sintética **firmada** (`SIM-`, HMAC-SHA384 con `DIAN_SIM_SECRET`, solo con `DEMO_MODE`).
   - Sin relajar la unicidad ni borrar facturas.
@@ -194,7 +197,7 @@ Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica
 | Neon `escudo`, rama development | Integración compartida del equipo | 001 a 006 | No. Solo migraciones autorizadas y verificaciones de lectura. |
 | Neon, rama de producción | — | Sin cambios | No |
 | Local `escudo_test` (puerto 5433) | Pruebas automatizadas | 001 a 006 | Sí. Cada caso se revierte; las pruebas de concurrencia crean emergencias de prueba propias. |
-| Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001 a 006. Contiene las operaciones de las demos de las Fases C y D (cinco emergencias `DEMO-D9-*`). | Sí. Base desechable. |
+| Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001 a 006. Contiene las operaciones de las demos de las Fases C y D (siete emergencias `DEMO-D9-*`, cuatro de ellas incompletas por ejecuciones fallidas durante el ajuste del script). | Sí. Base desechable. |
 
 ## Pendientes para las fases siguientes
 

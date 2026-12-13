@@ -2,16 +2,18 @@
 
 Rama de trabajo: `integracion/escudo-final`, creada desde `Backper1` @ `023358a` (Fase C).
 
-Commits locales del 13/12/2026, sin push:
+Commits del 13/12/2026, publicados en GitHub sin force:
 
 | Commit | Contenido |
 |---|---|
 | `8b21b1c` | Merge de `origin/parte_analitica` (padres `023358a` y `673cd38`), con el frontend aplicado como parche |
 | `9cbbc6e` (en `Backper1`) | Documentos de Neon development |
 | `1dc4b27` | Merge de `Backper1` en la integración. `Backper1` queda como ancestro |
-| commit de cierre técnico | Serie DIAN firmada, reglas de revisión, tabla de ingesta y ajustes para Vercel |
+| `92d7668` | Cierre técnico: serie DIAN firmada, reglas de revisión, tabla de ingesta y ajustes para Vercel |
+| `81cb984` | Python 3.12 fijado (`.python-version`) para la función de Vercel |
+| (este cierre) | Documentación final: [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md), [CIERRE_PERSONA_1.md](CIERRE_PERSONA_1.md), [ENTREGABLES_PERSONA_2.md](ENTREGABLES_PERSONA_2.md), [ENTREGABLES_PERSONA_3.md](ENTREGABLES_PERSONA_3.md), [PLAN_ENTREGA_FINAL.md](PLAN_ENTREGA_FINAL.md) |
 
-No se hizo push, merge a `main` ni despliegue.
+Se hizo push de `Backper1` y `integracion/escudo-final`. No se hizo merge a `main` ni despliegue en Vercel.
 
 ## 0. Estado por pieza
 
