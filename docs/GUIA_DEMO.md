@@ -95,6 +95,10 @@ Lo cubre la prueba `11b` de `tests/documental-postgres.test.ts`.
 
 `escudo_dev` conserva las emergencias `DEMO-D9-*` de las ejecuciones anteriores; cuatro quedaron incompletas mientras se ajustaba el script. No afectan a `ESCUDO-DEMO-001`. Antes de cualquier recreación futura hay una copia de seguridad: `%LOCALAPPDATA%\escudo-pgtest\respaldos\escudo_dev_20261213_080629.dump` (`pg_dump -Fc`; se restaura con `pg_restore`). Recrear la base requiere autorización.
 
+## Contra Neon development (solo con autorización)
+
+El script se niega a usar Neon salvo con `DEMO_PERMITIR_NEON_DEVELOPMENT=si` y una URL directa de la rama development, que verifica antes de escribir. Crea su propia emergencia y no toca la del equipo. Resultado del 13/12/2026: 24/24 en la emergencia `DEMO-D9-20261213161134`, seguido de `npm run sync:events` con 41 eventos enviados a ClickHouse Cloud.
+
 ## En la interfaz
 
 1. Ingresa en `/ingresar` como COORDINADOR y elige la emergencia `DEMO-D9-…` en el menú lateral.

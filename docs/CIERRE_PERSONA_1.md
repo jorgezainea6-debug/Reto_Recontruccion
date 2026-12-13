@@ -41,7 +41,7 @@ Según la división del equipo (README) y las fases A–D, Persona 1 respondía 
 | 15 | Pantallas conectadas: actores, rubros, asignaciones, facturas, revisiones, auditoría, proveedores, territorial, inicio e ingreso | Completada y probada en local (200 y build) | Persona 3 debe revisar la experiencia de uso |
 | 16 | Integración de las tres ramas | Completada | Commits `8b21b1c` y `1dc4b27`; [INTEGRACION_FINAL.md](INTEGRACION_FINAL.md) |
 | 17 | Demostración reproducible | Completada y probada (local) | 24/24 dos veces; [GUIA_DEMO.md](GUIA_DEMO.md) |
-| 18 | Consumidor `sync:events` hacia ClickHouse | Pendiente de validación externa | Probado con dobles de prueba; sin credenciales de ClickHouse |
+| 18 | Consumidor `sync:events` hacia ClickHouse | Completada y probada (Neon development → ClickHouse Cloud) | 41/41 eventos de la demo, 0 usuarios en claro |
 | 19 | Modelos REAL desde Vercel | Pendiente de validación externa | Probado con Python 3.12 en local; sin Preview |
 | 20 | Despliegue Preview en Vercel | **Pendiente** | Requiere autorización, iniciar sesión en Vercel y decidir el acceso del jurado |
 | 21 | PR de `integracion/escudo-final` hacia `main` | **Pendiente** | Requiere autorización |
@@ -55,7 +55,7 @@ Según la división del equipo (README) y las fases A–D, Persona 1 respondía 
 | 29 | Unión con Persona 2 (cupo progresivo, extractor, lector de eventos) y PR #1 de Persona 3 | Completada y probada en local | Vitest 142/142, pytest 105 + 8 omitidas, demo 24/24 |
 | 30 | P2-08: identificadores de usuario con huella HMAC en `sync:events` | Implementada; validación externa pendiente | Falta ClickHouse y la sal |
 | 31 | Pantalla de corrección de facturas con evidencia de extracción | Completada y probada en local | Prueba 11c y extractor real con la factura XML de ejemplo |
-| 32 | Rol de solo lectura en Neon para Persona 2 | Depende de Persona 2 y de tu autorización | Falta el SQL | [ENTREGABLES_PERSONA_3.md](ENTREGABLES_PERSONA_3.md) |
+| 32 | Rol de solo lectura en Neon para Persona 2 | Completada y probada | `escudo_analitica`: lee 14 relaciones; lo demás, denegado |
 
 ## Qué nos falta
 

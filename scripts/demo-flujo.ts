@@ -4,7 +4,8 @@
  * - Crea una emergencia demo NUEVA y aislada (código DEMO-D9-<marca>): no toca ESCUDO-DEMO-001.
  * - Todo pasa por la API HTTP con sesiones reales; solo la necesidad se inserta por SQL porque la
  *   API no expone su alta. Ese INSERT exige PostgreSQL local y base escudo_dev.
- * - Se niega a ejecutarse contra Neon, contra otro host o sin DEMO_MODE.
+ * - Se niega a ejecutarse contra Neon, contra otro host o sin DEMO_MODE. Excepción autorizada: Neon development
+ *   con DEMO_PERMITIR_NEON_DEVELOPMENT=si; la rama se verifica (assertDevelopment) antes de cualquier escritura.
  * - No imprime credenciales ni cadenas de conexión.
  *
  * Uso (con `next dev` levantado sobre escudo_dev y, para modelos reales, ML_API_URL configurada):
@@ -16,7 +17,7 @@ import { config } from "dotenv";
 import { z } from "zod";
 import { demoId } from "../database/demo-ids";
 import { createPool } from "../src/server/db/postgres";
-import { developmentTarget } from "./db";
+import { assertDevelopment, developmentTarget } from "./db";
 import { signedCufe } from "../src/server/integrations/dian";
 
 config({ path: ".env.local", override: false, quiet: true });
@@ -24,8 +25,10 @@ config({ path: ".env.local", override: false, quiet: true });
 const base = new URL(process.env.DEMO_BASE_URL ?? "http://localhost:3100");
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw Error("Solo se admite un servidor local.");
 const dbUrl = process.env.DEMO_DATABASE_URL ?? "";
-if (!dbUrl || developmentTarget(dbUrl) !== "local" || new URL(dbUrl).pathname !== "/escudo_dev")
-  throw Error("DEMO_DATABASE_URL debe apuntar a escudo_dev en PostgreSQL local.");
+const dbTarget = dbUrl ? developmentTarget(dbUrl) : null;
+const neonAllowed = dbTarget === "neon" && process.env.DEMO_PERMITIR_NEON_DEVELOPMENT === "si";
+if (!dbUrl || !(neonAllowed || (dbTarget === "local" && new URL(dbUrl).pathname === "/escudo_dev")))
+  throw Error("DEMO_DATABASE_URL debe apuntar a escudo_dev local (o a Neon development con autorización explícita).");
 // Emisión de la serie sintética firmada: el mismo secreto debe tenerlo el servidor Next.
 const dianSecret = process.env.DIAN_SIM_SECRET ?? "";
 if (dianSecret.length < 32) throw Error("Falta DIAN_SIM_SECRET (mínimo 32 caracteres), el mismo del servidor Next.");
@@ -80,6 +83,9 @@ const models = (ev: any) => ev?.modelos ? {
 } : undefined;
 
 async function main() {
+// Verifica la base (local escudo_dev o rama development de Neon) antes de cualquier escritura.
+const pool = createPool(dbUrl, 1);
+{ const client = await pool.connect(); try { await assertDevelopment(client, dbTarget!); } finally { client.release(); } }
 const coordinator = await login(5, "COORDINADOR");
 const reviewer = await login(6, "REVISOR");
 const auditor = await login(7, "AUDITOR");
@@ -128,7 +134,6 @@ for (const nit of ["DEMO-P-1", "DEMO-P-15"]) {
 }
 
 // 4. Necesidad de agua en D0001 (única escritura SQL; la API no expone el alta de necesidades).
-const pool = createPool(dbUrl, 1);
 const necesidad: string = (await pool.query(`INSERT INTO escudo.necesidades (emergencia_id,municipio_id,rubro_id,producto_id,
   periodo_inicio,periodo_fin,cantidad_necesaria,nivel_afectacion,urgencia,fuente,es_demo)
   VALUES ($1,'D0001',$2,$3,'2026-06-01','2026-06-30',40000,60,5,'Demostración D9 (sintético)',true) RETURNING id`,

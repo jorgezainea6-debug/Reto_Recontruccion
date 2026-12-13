@@ -197,11 +197,17 @@ Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica
 - P2-04 (política `motor-integrado-v2`), P2-08 (huellas HMAC con sal en `sync:events`) y la extracción asistida de facturas con evidencia en la auditoría. Detalle en [ESTADO_FINAL_PROYECTO.md §18](ESTADO_FINAL_PROYECTO.md).
 - Verificación local: Vitest 142/142 dos veces, pytest 105 + 8 omitidas, typecheck y lint sin errores ni advertencias, demo HTTP 24/24 con modelos REAL y extractor probado con la factura XML de ejemplo.
 
+## Neon development y ClickHouse Cloud, con autorización (13/12/2026)
+
+- **Rol `escudo_analitica`** (SQL de Persona 2, con la base `escudo` en lugar de `neondb`). Solo `SELECT` sobre 14 tablas y vistas, sesiones de solo lectura y `statement_timeout` de 60 s. Se probó conectando con el propio rol: lee lo permitido y rechaza usuarios, auditoría, outbox, documentos, escrituras y DDL. Su URL quedó en el `.env.local` de Persona 1 para entregarla por privado.
+- **Demostración en Neon development:** 24/24 por HTTP con modelos REAL, en la emergencia `DEMO-D9-20261213161134` (id `251d107e-17bd-419f-b61e-568fa6e8e60a`). El script solo acepta Neon con `DEMO_PERMITIR_NEON_DEVELOPMENT=si` y verifica la rama antes de escribir.
+- **`sync:events` → ClickHouse Cloud:** los 41 eventos pendientes eran todos de esa emergencia (ningún evento histórico). Resultado: 41 procesados en un intento, 41 únicos en `raw_eventos_outbox`, 21 tipos de evento, 0 identificadores de usuario en claro y 41 con huella HMAC hecha con la sal oficial.
+
 ## Bases de datos
 
 | Base | Uso | Migraciones | Escrituras de prueba |
 |---|---|---|---|
-| Neon `escudo`, rama development | Integración compartida del equipo | 001 a 006 | No. Solo migraciones autorizadas y verificaciones de lectura. |
+| Neon `escudo`, rama development | Integración compartida del equipo | 001 a 006 | Solo con autorización (13/12/2026): el rol de solo lectura `escudo_analitica` y una demostración en una emergencia propia, emergencia `DEMO-D9-20261213161134` (id `251d107e-17bd-419f-b61e-568fa6e8e60a`). La emergencia inicial del equipo no se tocó. |
 | Neon, rama de producción | — | Sin cambios | No |
 | Local `escudo_test` (puerto 5433) | Pruebas automatizadas | 001 a 006 | Sí. Cada caso se revierte; las pruebas de concurrencia crean emergencias de prueba propias. |
 | Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001 a 006. Contiene las operaciones de las demos de las Fases C y D (siete emergencias `DEMO-D9-*`, cuatro de ellas incompletas por ejecuciones fallidas durante el ajuste del script). | Sí. Base desechable. |

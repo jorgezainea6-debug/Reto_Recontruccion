@@ -33,7 +33,7 @@
 | B2 | Prueba solo de lectura: páginas, sesión y roles | P1 | P3 | B1 | Pendiente | P0 | Lista de chequeo | 12 páginas en 200. Una ruta prohibida para el rol devuelve 403 |
 | B3 | Modelos en Vercel: `/api/py/salud`, precio y proveedor | P2 | P1 | B1 | Pendiente | P0 | Evidencia de las respuestas | 200, sin errores de importación; el arranque en frío cabe en `ML_TIMEOUT_MS` |
 | B4 | Acceso del jurado | P3 | P1 | B1 | Pendiente | P0 | Shareable Link | Funciona sin desactivar Deployment Protection |
-| B5 | Demo con escritura en Neon development, con una emergencia independiente | P1 | — | B2 y **autorización explícita** | Pendiente | P1 | Informe | No se modifica la emergencia inicial del equipo |
+| B5 | Demo con escritura en Neon development, con una emergencia independiente | P1 | — | B2 y **autorización explícita** | Completada: 24/24 en Neon development y 41 eventos en ClickHouse | P1 | Informe | No se modifica la emergencia inicial del equipo |
 | B6 | PR de `integracion/escudo-final` hacia `main` | P1 | P2, P3 | B2–B4 y autorización | Pendiente | P0 | PR revisado | Aprobado por el equipo; **sin merge** hasta que haya autorización |
 
 ## C. En paralelo
@@ -49,7 +49,7 @@
 | C7 | Visualizaciones de equidad y territorial con sus advertencias | P3 | P1 | — | Completada (PR #2) | P1 | PR | Las muestras pequeñas quedan marcadas |
 | C8 | Video y guion de la demo | Todos | — | B1 | Pendiente | P0 | Video | Se basa en [GUIA_DEMO.md](GUIA_DEMO.md) |
 
-| C9 | Rol de solo lectura en Neon para el lector de Persona 2 | P2 | P1 | SQL de Persona 2 y autorización | SQL recibido (`sql/neon/001_rol_analitica.sql`); falta ajustar la base a `escudo` y tu autorización | P1 | SQL revisado y aplicado | Solo `SELECT` en el esquema `escudo`, solo en development |
+| C9 | Rol de solo lectura en Neon para el lector de Persona 2 | P2 | P1 | SQL de Persona 2 y autorización | Completada (`escudo_analitica` creado y probado) | P1 | SQL revisado y aplicado | Solo `SELECT` en el esquema `escudo`, solo en development |
 | C10 | Sal `EVENTOS_SAL_USUARIOS` para `sync:events` | P1 | P2 | C1 | Completada (solo en `.env.local`) | P1 | Variable por canal privado | 32+ caracteres; nunca en el repo ni en Vercel |
 
 ## D. Trabajo futuro
