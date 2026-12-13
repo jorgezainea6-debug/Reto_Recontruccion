@@ -1,0 +1,16 @@
+{
+  "version": "2026-12-12",
+  "_nota": "Homologación del catálogo transaccional (escudo.productos.codigo, Persona 1) al catálogo del Modelo 1 (escudo/datos/productos.py). contenido_unidad_base = unidades base (L, KG o UND) por cada unidad facturada. PROPUESTA: confirmar presentaciones con Persona 1.",
+  "productos": {
+    "DEMO-PROD-1":  {"nombre": "Agua embotellada", "unidad_medida": "botella", "codigo_catalogo": "AGUA_POTABLE", "contenido_unidad_base": 0.6, "confirmar": "Se asume botella de 600 ml"},
+    "DEMO-PROD-2":  {"nombre": "Tanques de almacenamiento", "unidad_medida": "tanque", "codigo_catalogo": "TANQUE_AGUA", "contenido_unidad_base": 1},
+    "DEMO-PROD-3":  {"nombre": "Kits de aseo", "unidad_medida": "kit", "codigo_catalogo": "KIT_ASEO", "contenido_unidad_base": 1},
+    "DEMO-PROD-4":  {"nombre": "Colchonetas", "unidad_medida": "unidad", "codigo_catalogo": "COLCHONETA", "contenido_unidad_base": 1},
+    "DEMO-PROD-5":  {"nombre": "Cobijas", "unidad_medida": "unidad", "codigo_catalogo": "FRAZADA_COBIJA", "contenido_unidad_base": 1},
+    "DEMO-PROD-6":  {"nombre": "Carpas", "unidad_medida": "unidad", "codigo_catalogo": "CARPA", "contenido_unidad_base": 1, "confirmar": "Carpas familiares y tipo kiosco tienen precios muy distintos"},
+    "DEMO-PROD-7":  {"nombre": "Botiquines", "unidad_medida": "unidad", "codigo_catalogo": "BOTIQUIN", "contenido_unidad_base": 1},
+    "DEMO-PROD-8":  {"nombre": "Kits alimentarios", "unidad_medida": "kit", "codigo_catalogo": "KIT_ALIMENTARIO", "contenido_unidad_base": 1},
+    "DEMO-PROD-9":  {"nombre": "Arroz", "unidad_medida": "kg", "codigo_catalogo": "ARROZ", "contenido_unidad_base": 1},
+    "DEMO-PROD-10": {"nombre": "Servicios de transporte", "unidad_medida": "servicio", "codigo_catalogo": null, "contenido_unidad_base": null, "confirmar": "Sin precios unitarios comparables en TVEC: siempre EVIDENCIA_INSUFICIENTE"}
+  }
+}

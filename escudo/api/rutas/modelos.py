@@ -16,8 +16,12 @@ router = APIRouter(tags=["modelos"])
 
 class PrecioOfertado(BaseModel):
     producto: str = Field(min_length=3, description="Descripción con presentación, p. ej. 'ARROZ BLANCO 500 GR'")
+    codigo_producto: str | None = Field(default=None, description="escudo.productos.codigo (homologado en config/)")
+    codigo_catalogo: str | None = None
+    contenido_unidad_base: float | None = Field(default=None, gt=0)
     cantidad: float = Field(gt=0)
-    region: str | None = Field(default="76001", pattern=r"^(\d{2}|\d{5})$", description="Código DANE (2 o 5 dígitos)")
+    region: str | None = Field(default="76001", pattern=r"^(\d{2}|\d{5}|D\d{4})$",
+                               description="Código DANE (2 o 5 dígitos) o municipio demo D0001")
     precio_unitario: float = Field(gt=0)
     unidad_medida: str = "Unidad"
     fecha: date | None = None
@@ -28,7 +32,7 @@ class PrecioOfertado(BaseModel):
 def api_evaluar_precio(p: PrecioOfertado) -> dict:
     try:
         return evaluar_precio(p.producto, p.cantidad, p.region, p.precio_unitario, p.unidad_medida, p.fecha,
-                              p.incluir_distribucion)
+                              p.incluir_distribucion, p.codigo_producto, p.codigo_catalogo, p.contenido_unidad_base)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 

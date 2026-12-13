@@ -136,3 +136,27 @@ def test_artefactos_agregados():
     assert impacto["escala"]["contratos_analizados"] > 0 and impacto["cali"]["compras_evaluadas"] > 0
     ind = pd.read_csv(ref / "indicadores_region.csv", dtype={"cod_departamento": str})
     assert ind["cod_departamento"].str.len().eq(2).all() and len(ind) == 33
+
+
+# ------------------------------------------------------------------ integración con el backend de Persona 1
+def test_catalogo_persona1_homologado():
+    from escudo.modelos.evaluacion import homologacion_productos
+    for codigo, h in homologacion_productos().items():
+        r = evaluar_precio(h["nombre"], 100, "D0001", 50000, h["unidad_medida"], codigo_producto=codigo)
+        assert r["estado"] in ESTADOS_PRECIO
+        assert "Municipio de demostración" in " ".join(r["limitaciones"])
+    assert evaluar_precio("Kits de aseo", 100, "76001", 50000, "kit", codigo_producto="DEMO-PROD-3")["producto_normalizado"] == "KIT_ASEO"
+    assert evaluar_precio("Producto nuevo", 1, None, 1, codigo_producto="NO-EXISTE")["estado"] == "EVIDENCIA_INSUFICIENTE"
+    with pytest.raises(ValueError):
+        evaluar_precio("Arroz", 1, None, 1, codigo_catalogo="INVENTADO", contenido_unidad_base=1)
+
+
+def test_unidad_de_medida_explicita():
+    assert evaluar_precio("Arroz", 100, "76001", 4500, "kg")["estado"] != "EVIDENCIA_INSUFICIENTE"
+
+
+def test_nits_demo_persona1():
+    assert evaluar_proveedor("DEMO-P-16")["nivel"] == "ALTO"          # ATIPICO_SINTETICO
+    assert evaluar_proveedor("DEMO-P-12")["nivel"] == "HISTORIAL_INSUFICIENTE"
+    r = evaluar_proveedor("DEMO-P-3")
+    assert r["nivel"] == "BAJO" and "ANONIMIZADO" in r["advertencias"][0] and r["nit"] == "DEMO-P-3"

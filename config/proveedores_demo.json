@@ -1,0 +1,15 @@
+{
+  "version": "2026-12-12",
+  "_nota": "SOLO DEMOSTRACIÓN. Los NIT ficticios DEMO-P-n del seed de Persona 1 no tienen historial real. Para que el flujo muestre señales del Modelo 2, cada perfil se asocia al resultado ANONIMIZADO de un proveedor real con el mismo nivel (escudo.modelos.evaluacion.proveedor_ejemplo). La respuesta lo declara en 'advertencias'.",
+  "perfiles": {
+    "TRAYECTORIA": "BAJO", "RECIENTE": "HISTORIAL_INSUFICIENTE", "ATIPICO_SINTETICO": "ALTO",
+    "PENDIENTE": "HISTORIAL_INSUFICIENTE", "INHABILIDAD_SIMULADA": "HISTORIAL_INSUFICIENTE"
+  },
+  "nits": {
+    "DEMO-P-1": "TRAYECTORIA", "DEMO-P-2": "TRAYECTORIA", "DEMO-P-3": "TRAYECTORIA", "DEMO-P-4": "TRAYECTORIA",
+    "DEMO-P-5": "TRAYECTORIA", "DEMO-P-6": "TRAYECTORIA", "DEMO-P-7": "TRAYECTORIA", "DEMO-P-8": "TRAYECTORIA",
+    "DEMO-P-9": "TRAYECTORIA", "DEMO-P-10": "TRAYECTORIA", "DEMO-P-11": "RECIENTE", "DEMO-P-12": "RECIENTE",
+    "DEMO-P-13": "RECIENTE", "DEMO-P-14": "RECIENTE", "DEMO-P-15": "ATIPICO_SINTETICO", "DEMO-P-16": "ATIPICO_SINTETICO",
+    "DEMO-P-17": "ATIPICO_SINTETICO", "DEMO-P-18": "PENDIENTE", "DEMO-P-19": "PENDIENTE", "DEMO-P-20": "INHABILIDAD_SIMULADA"
+  }
+}

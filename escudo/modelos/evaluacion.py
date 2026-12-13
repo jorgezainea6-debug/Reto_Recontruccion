@@ -19,6 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from escudo.datos.productos import POR_CODIGO, clasificar, factor_presentacion, variante_catalogo
+from escudo.datos.texto import texto_clave
 from escudo.modelos import sobrecostos_runtime as rt
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
@@ -38,6 +39,22 @@ def politicas() -> dict:
     return json.loads((RAIZ / "config" / "policies.json").read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def homologacion_productos() -> dict:
+    ruta = RAIZ / "config" / "homologacion_productos.json"
+    return json.loads(ruta.read_text(encoding="utf-8"))["productos"] if ruta.exists() else {}
+
+
+@lru_cache(maxsize=1)
+def _proveedores_demo() -> dict:
+    ruta = RAIZ / "config" / "proveedores_demo.json"
+    return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {"perfiles": {}, "nits": {}}
+
+
+_UNIDAD_EXPLICITA = {"KG": "KG", "KGS": "KG", "KILO": "KG", "KILOS": "KG", "KILOGRAMO": "KG", "KILOGRAMOS": "KG",
+                     "L": "L", "LT": "L", "LTS": "L", "LITRO": "L", "LITROS": "L"}
+
+
 def efecto_motor(tipo: str, estado: str) -> str:
     """NINGUNO | AVISO | REVISION según config/policies.json (nunca BLOQUEO)."""
     return politicas()["motor"][tipo].get(estado, "REVISION")
@@ -51,6 +68,8 @@ def _validar_region(region: str | None) -> str | None:
     if region is None or str(region).strip() == "":
         return None
     region = str(region).strip()
+    if re.fullmatch(r"D\d{4}", region):          # municipios ficticios del seed de Persona 1
+        return "DEMO"
     if not re.fullmatch(r"\d{2}|\d{5}", region):
         raise ValueError("region debe ser un código DANE de departamento (2 dígitos) o municipio (5 dígitos)")
     return region
@@ -72,12 +91,17 @@ def estado_precio(precio: float, mediana: float, limite: float, gb_p95: float | 
 
 def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_unitario: float,
                    unidad_medida: str = "Unidad", fecha: date | None = None,
-                   incluir_distribucion: bool = False) -> dict:
+                   incluir_distribucion: bool = False, codigo_producto: str | None = None,
+                   codigo_catalogo: str | None = None, contenido_unidad_base: float | None = None) -> dict:
     """Evalúa un precio unitario ofertado frente a compras públicas comparables.
 
     producto: descripción con presentación ('ARROZ BLANCO 500 GR', 'AGUA POTABLE BOTELLA 600 ML PACA X 24').
     region: código DANE (municipio 5 dígitos o departamento 2) o None (nacional).
     incluir_distribucion: agrega los percentiles de los precios comparables (para graficar la banda).
+    codigo_producto: código del catálogo transaccional (escudo.productos.codigo); se homologa con
+        config/homologacion_productos.json y evita depender del texto.
+    codigo_catalogo / contenido_unidad_base: homologación explícita (código del Modelo 1 y unidades base
+        —L, KG o UND— por unidad facturada).
     Lanza ValueError ante entradas inválidas.
     """
     if not isinstance(producto, str) or len(producto.strip()) < 3:
@@ -89,6 +113,10 @@ def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_un
     if cantidad <= 0 or precio_unitario <= 0:
         raise ValueError("cantidad y precio_unitario deben ser mayores que cero")
     region = _validar_region(region)
+    limitaciones_extra = []
+    if region == "DEMO":
+        region = None
+        limitaciones_extra.append("Municipio de demostración sin código DIVIPOLA: se usa la referencia nacional.")
     fecha = fecha or date.today()
     pol = politicas()
     meta = rt.resumen()
@@ -96,7 +124,7 @@ def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_un
     base = {
         "estado": "EVIDENCIA_INSUFICIENTE", "precio_ofertado": None, "precio_referencia": None,
         "intervalo_esperado": None, "diferencia_pct": None, "diferencia_economica": None, "n_observaciones": 0,
-        "explicacion": "", "limitaciones": list(LIMITACIONES_PRECIO), "version_modelo": version,
+        "explicacion": "", "limitaciones": list(LIMITACIONES_PRECIO) + limitaciones_extra, "version_modelo": version,
         "politica": pol["version"], "producto_normalizado": None, "producto_nombre": None,
         "unidad_comparacion": None, "nivel_referencia": None, "precio_unitario": precio_unitario,
         "cantidad": cantidad, "region": region,
@@ -108,13 +136,31 @@ def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_un
         r["efecto_motor"] = efecto_motor("precio", "EVIDENCIA_INSUFICIENTE")
         return r
 
-    codigo = clasificar(producto)
+    regla = None
+    if codigo_producto:
+        h = homologacion_productos().get(str(codigo_producto).strip())
+        if h is None:
+            return insuficiente(f"El producto {codigo_producto} no tiene homologación con el catálogo de precios.")
+        if not h.get("codigo_catalogo"):
+            return insuficiente(f"«{h.get('nombre', codigo_producto)}» no tiene compras públicas comparables por unidad.")
+        codigo_catalogo, contenido_unidad_base = h["codigo_catalogo"], h["contenido_unidad_base"]
+    if codigo_catalogo:
+        if codigo_catalogo not in POR_CODIGO:
+            raise ValueError(f"codigo_catalogo desconocido: {codigo_catalogo}")
+        if contenido_unidad_base is None or float(contenido_unidad_base) <= 0:
+            raise ValueError("contenido_unidad_base debe ser mayor que cero")
+        codigo, factor, regla = codigo_catalogo, float(contenido_unidad_base), "homologacion"
+    else:
+        codigo = clasificar(producto)
     if not codigo:
         return insuficiente("El producto no está en el catálogo de compras de emergencia, así que no hay compras "
                             "comparables para evaluar su precio.")
     prod = POR_CODIGO[codigo]
-    factor, regla = factor_presentacion(producto, unidad_medida, prod.unidad_base)
-    grupo = variante_catalogo(producto) or "MERCADO_ABIERTO"
+    if regla is None:
+        factor, regla = factor_presentacion(producto, unidad_medida, prod.unidad_base)
+        if not factor and _UNIDAD_EXPLICITA.get(texto_clave(unidad_medida)) == prod.unidad_base:
+            factor, regla = 1.0, "unidad_de_medida"          # 'Arroz' en 'kg' → 1 kg por unidad facturada
+    grupo = (variante_catalogo(producto) if regla != "homologacion" else None) or "MERCADO_ABIERTO"
     unidad = "UND_CATALOGO" if regla == "acuerdo_marco_xN" and prod.unidad_base in ("L", "KG") else prod.unidad_base
     ident = {"producto_normalizado": codigo, "producto_nombre": prod.nombre, "unidad_comparacion": unidad}
     if not factor:
@@ -198,6 +244,8 @@ def evaluar_proveedor(nit: str, fecha_corte: date | str | None = None) -> dict:
     """
     from escudo.datos.identificadores import huella_nit, normalizar_nit
 
+    if isinstance(nit, str) and nit.strip().upper().startswith("DEMO-"):
+        return _proveedor_demo(nit.strip().upper())
     base, _ = normalizar_nit(nit)
     if not base:
         raise ValueError("NIT inválido: debe tener entre 5 y 15 dígitos")
@@ -238,6 +286,7 @@ def evaluar_proveedor(nit: str, fecha_corte: date | str | None = None) -> dict:
                             "score; la decisión queda en la validación documental."),
             "advertencias": advertencias + ["NIT desconocido para el modelo."], "version_modelo": version,
             "fecha_corte": str(corte_usado) if corte_usado else None, "efecto_motor": efecto_motor("proveedor", nivel),
+            "politica": politicas()["version"],
         }
     return _formatear_proveedor(fila, base, corte_usado, version, advertencias)
 
@@ -255,7 +304,7 @@ def _formatear_proveedor(fila: dict, nit: str, corte, version: str, advertencias
         "anomaly_score": _num(fila.get("anomaly_score")), "percentil": _num(fila.get("percentil")), "nivel": nivel,
         "variables_atipicas": fila["variables_atipicas"], "explicacion": fila["explicacion"], "advertencias": advertencias,
         "version_modelo": version, "fecha_corte": str(corte) if corte else None,
-        "efecto_motor": efecto_motor("proveedor", nivel),
+        "efecto_motor": efecto_motor("proveedor", nivel), "politica": politicas()["version"],
     }
 
 
@@ -299,4 +348,26 @@ def proveedor_ejemplo(nivel: str) -> dict:
             "variables_atipicas": [{**v, "texto": _redondear_montos(v["texto"])} for v in fila["variables_atipicas"]]}
     r = _formatear_proveedor(fila, f"anonimizado-{fila['huella_nit'][:8]}", corte, version, avisos)
     r["valor_total"] = round(r["valor_total"], -8) if r["valor_total"] else r["valor_total"]   # ≈ cientos de millones
+    return r
+
+
+def _proveedor_demo(nit: str) -> dict:
+    """NIT ficticio del seed (DEMO-P-n): resultado anonimizado de un proveedor real con el mismo perfil."""
+    cfg = _proveedores_demo()
+    perfil = cfg["nits"].get(nit)
+    nivel = cfg["perfiles"].get(perfil, "HISTORIAL_INSUFICIENTE")
+    aviso = f"NIT ficticio de demostración (perfil {perfil or 'desconocido'})."
+    if nivel == "HISTORIAL_INSUFICIENTE":
+        _, meta = _tabla_proveedores()
+        return {"nit": nit, "n_contratos": 0, "valor_total": 0.0, "antiguedad_dias": None, "anomaly_score": None,
+                "percentil": None, "nivel": nivel, "variables_atipicas": [],
+                "explicacion": "Proveedor de demostración sin historial observable: no se calcula score; la decisión "
+                               "queda en la validación documental.",
+                "advertencias": [aviso], "version_modelo": f"{meta.get('modelo', 'anomalias-proveedores')} {meta.get('version', 's/v')}",
+                "fecha_corte": meta.get("fecha_corte"), "efecto_motor": efecto_motor("proveedor", nivel),
+                "politica": politicas()["version"]}
+    r = proveedor_ejemplo(nivel)
+    r["nit"] = nit
+    r["advertencias"] = [aviso + f" Se muestra el resultado ANONIMIZADO de un proveedor real con nivel {nivel}."] + \
+        [a for a in r["advertencias"] if not a.startswith("Caso de demostración")]
     return r
