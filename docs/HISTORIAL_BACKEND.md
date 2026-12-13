@@ -9,7 +9,7 @@ Registro cronológico de lo que se construyó, se ejecutó y se verificó en el 
 | Ramas | `Backper1` (rama oficial de Persona 1, Fases A–C) y `integracion/escudo-final` (Fase D e integración de las tres personas), ambas publicadas en GitHub. `main` sin cambios. |
 | Migraciones | 001 a 006 en Neon **development** (004–006 aplicadas el 13/12/2026 con autorización) y en las bases locales |
 | Producción de Neon | Sin cambios |
-| Pruebas | Vitest 134/134 y pytest 83 pasadas + 5 omitidas, contra PostgreSQL local aislado (`escudo_test`, puerto 5433) |
+| Pruebas | Vitest 142/142 y pytest 105 pasadas + 8 omitidas (parquet y ClickHouse local), contra PostgreSQL local aislado (`escudo_test`, puerto 5433) |
 | `typecheck`, `lint` y `build` | Sin errores (lint: 4 advertencias en un archivo obsoleto de Persona 3) |
 | Vercel | Sin despliegue. Python 3.12 fijado y verificado en local ([DESPLIEGUE_VERCEL.md](DESPLIEGUE_VERCEL.md)) |
 | Estado consolidado | [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md) y [CIERRE_PERSONA_1.md](CIERRE_PERSONA_1.md) |
@@ -189,6 +189,13 @@ Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica
   - Vitest 134/134.
   - pytest 83 aprobadas y 5 omitidas, contra 127.0.0.1:5433; son pruebas de datos que esperan el parquet offline de Persona 2.
   - Typecheck y build correctos; lint con 0 errores.
+
+## Unión con Persona 2 y respuestas P2 (13/12/2026)
+
+- `6e836be` y `6adaf98`: estado de Vercel y arreglo del build (seed y verify no se suben).
+- Merge de `parte_analitica` (`b4ddd99`, incluye el PR #1 de Persona 3) sin conflictos.
+- P2-04 (política `motor-integrado-v2`), P2-08 (huellas HMAC con sal en `sync:events`) y la extracción asistida de facturas con evidencia en la auditoría. Detalle en [ESTADO_FINAL_PROYECTO.md §18](ESTADO_FINAL_PROYECTO.md).
+- Verificación local: Vitest 142/142 dos veces, pytest 105 + 8 omitidas, typecheck y lint sin errores ni advertencias, demo HTTP 24/24 con modelos REAL y extractor probado con la factura XML de ejemplo.
 
 ## Bases de datos
 

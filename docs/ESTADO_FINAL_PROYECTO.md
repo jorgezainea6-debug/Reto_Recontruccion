@@ -2,7 +2,7 @@
 
 > Documento de entrada para todo el equipo. Resume qué se construyó, cómo funciona, qué está probado y qué falta, y enlaza a los documentos de detalle en lugar de repetirlos.
 >
-> Estado al **13/12/2026**, rama `integracion/escudo-final` @ `81cb984`.
+> Estado al **13/12/2026**, rama `integracion/escudo-final`. Incluye la unión de `parte_analitica` (Persona 2, `b4ddd99`) y el PR #1 de Persona 3. Cambios de esa unión y de las respuestas a Persona 2: [§18](#18-unión-con-persona-2-y-respuestas-p2-0213122026).
 
 ## 1. El reto y nuestra respuesta
 
@@ -109,7 +109,8 @@ En total son 25 tablas y 6 vistas de saldo: `v_presupuesto_emergencia`, `v_presu
 | Restricción obligatoria incumplida: presupuesto, rubro, actor, cupo, validación del proveedor o relación inválida | **BLOQUEADA**. No se descuenta dinero y queda en `intentos_bloqueados` |
 | Sobrecosto (`RIESGO_ALTO`, `CRITICO`) | REVISION |
 | Proveedor atípico (`ALTO`) | REVISION |
-| Evidencia de precio o historial del proveedor insuficiente | REVISION. Decisión de Persona 1: falta de evidencia ≠ NORMAL |
+| Evidencia de precio insuficiente | REVISION: falta de evidencia ≠ NORMAL |
+| Historial del proveedor insuficiente | REVISION, **salvo** (P2-04, política `motor-integrado-v2`) que el proveedor se haya validado con cupo reducido por esa causa y la compra cumpla todas las reglas presupuestales: entonces AVISO (`HISTORIAL_INSUFICIENTE_EN_CUPO`) |
 | Modelo no disponible: error, tiempo agotado, respuesta inválida o sin configuración | REVISION (`NO_EVALUADO`). Nunca NORMAL |
 | Posible duplicidad territorial (sobrecobertura de una necesidad) | REVISION |
 | `ATENCION` (precio) o `MEDIO` (proveedor) | AVISO visible, sin retener (política de Persona 2) |
@@ -162,11 +163,11 @@ Para la revisión humana: un REVISOR o COORDINADOR aprueba o rechaza. Nadie revi
 
 | Prueba | Último resultado | Dónde |
 |---|---|---|
-| Vitest (PostgreSQL local `escudo_test`, rollback por caso y concurrencia real) | **134/134** | `tests/*.test.ts` |
-| pytest (Persona 2, contra `127.0.0.1:5433`) | **83 aprobadas y 5 omitidas.** Las omitidas son pruebas de datos que esperan un parquet offline | `tests/*.py` |
-| `typecheck` / `lint` / `build` | Sin errores / 0 errores y 4 advertencias / correcto (12 páginas y 35 rutas) | — |
+| Vitest (PostgreSQL local `escudo_test`, rollback por caso y concurrencia real) | **142/142** en dos ejecuciones seguidas (134 nuestras + 5 del cupo progresivo de Persona 2 + 3 nuevas: P2-04, P2-08 y extracción asistida) | `tests/*.test.ts` |
+| pytest (Persona 2, contra `127.0.0.1:5433`) | **105 aprobadas y 8 omitidas**, todas con motivo: 5 esperan el parquet offline y 3 un ClickHouse local. Persona 2 reporta 112/112 en su equipo, que tiene ambos | `tests/*.py` |
+| `typecheck` / `lint` / `build` | Sin errores / 0 errores y 0 advertencias (PR #1 retiró los archivos obsoletos) / correcto, también simulando la subida a Vercel sin los archivos de `.vercelignore` | — |
 | Modelos con Python 3.12 y solo `requirements.txt` | Normal, sobrecosto, evidencia insuficiente, proveedores BAJO, ALTO e historial insuficiente, y entrada inválida (422): correctos | [DESPLIEGUE_VERCEL.md](DESPLIEGUE_VERCEL.md) |
-| Demostración integral por HTTP con modelos REAL (local, `escudo_dev`) | **24/24 en dos ejecuciones seguidas** | [GUIA_DEMO.md](GUIA_DEMO.md) |
+| Demostración integral por HTTP con modelos REAL (local, `escudo_dev`) | **24/24** en dos ejecuciones seguidas antes de la unión y **24/24** otra vez después de ella | [GUIA_DEMO.md](GUIA_DEMO.md) |
 | Neon development | 6 migraciones e integridad verificada (1.000 / 720 / 600 / 120 / 280 M) en solo lectura | [HISTORIAL_BACKEND.md](HISTORIAL_BACKEND.md) |
 | Vercel | **Sin desplegar y sin verificar** | — |
 | ClickHouse | **Sin conexión y sin verificar** | — |
@@ -180,7 +181,8 @@ Para la revisión humana: un REVISOR o COORDINADOR aprueba o rechaza. Nadie revi
 | La rama de Persona 3 traía 3 errores de compilación | Se corrigieron sin cambiar el comportamiento: una llave, una condición nula y `.length` sobre un objeto |
 | Conflictos al unir las ramas (`.env.example`, `cargar_dane.py`, asignaciones, requisitos) | Se unieron los dos lados o se renombraron. Detalle en [INTEGRACION_FINAL.md](INTEGRACION_FINAL.md) |
 | El catálogo DIAN fijo solo tiene dos facturas de 15 M, así que la demo no era repetible | Serie `SIM-` con CUFE firmado por HMAC (`DIAN_SIM_SECRET`). No se relajó la unicidad |
-| El historial insuficiente quedaba solo como aviso | Pasa a REVISION siempre |
+| El historial insuficiente quedaba solo como aviso | Pasó a REVISION; luego, con el cupo progresivo de Persona 2, AVISO solo dentro del cupo reducido (P2-04) |
+| Vercel no podía compilar: `database/seed.ts` y `verify.ts` importan `scripts/`, que `.vercelignore` excluye | Esos dos archivos tampoco se suben (`6adaf98`). Build reproducido sin los archivos ignorados |
 | El secreto de bypass de Vercel podía viajar a cualquier `ML_API_URL` | Se envía solo a hosts del propio proyecto (`ownVercelHost`) |
 | Vercel no admite Python 3.11 | Se fijó `.python-version` = 3.12 y se verificó |
 | pytest podía conectarse al PostgreSQL original (5432), porque `escudo/config.py` usa `localhost:5432` por defecto | Antes de cada ejecución se verifica el destino (127.0.0.1:5433). Una primera ejecución alcanzó a intentar un `SELECT 1` y se detuvo |
@@ -205,7 +207,7 @@ Para la revisión humana: un REVISOR o COORDINADOR aprueba o rechaza. Nadie revi
 - No hay despliegue en Vercel, y la reescritura `/api/py` en producción no está verificada.
 - ClickHouse no está configurado, así que no hay eventos en analítica.
 - DIAN, RUES y pagos son simulados. La identidad es demo: no hay proveedor de identidad real ni roles SQL de mínimo privilegio.
-- Con historial insuficiente → REVISION, la mayoría de los proveedores reales irá a revisión: 10.572 de 12.447 tienen menos de 3 contratos. Es un riesgo de carga y de equidad.
+- 10.572 de 12.447 proveedores reales no tienen historial suficiente. Con P2-04 se validan con cupo reducido y compran con aviso dentro de ese cupo; fuera de él, revisión o bloqueo. La carga de revisión depende de cuántos superen su cupo.
 - Equidad y cobertura se calculan sobre datos sintéticos. Las diferencias entre grupos **no** demuestran discriminación.
 - Falta el ajuste documental para cancelar asignaciones que ya tienen facturas o pagos, y el tope por demanda pendiente de cada necesidad.
 
@@ -264,3 +266,12 @@ Repositorio: `jorgezainea6-debug/Reto_Recontruccion`.
 | La procedencia de la integración | [INTEGRACION_FINAL.md](INTEGRACION_FINAL.md) |
 | La demo / el despliegue | [GUIA_DEMO.md](GUIA_DEMO.md) / [DESPLIEGUE_VERCEL.md](DESPLIEGUE_VERCEL.md) |
 | La cronología del backend | [HISTORIAL_BACKEND.md](HISTORIAL_BACKEND.md) |
+
+## 18. Unión con Persona 2 y respuestas P2 (13/12/2026)
+
+- **Unión.** `parte_analitica` (`b4ddd99`) se unió en `integracion/escudo-final` sin conflictos. Trae el PR #1 de Persona 3 (P3-04, archivos obsoletos retirados), el cupo progresivo, la redistribución exacta al 100 % (`SUMA_DISTINTA_100`), el extractor de facturas, el lector de eventos (`processed_eventos_outbox`) y documentos de impacto y protección de datos. La configuración de Vercel no cambió.
+- **Cupo progresivo (Persona 2).** Un proveedor con inscripción tardía o sin historial se valida con cupo reducido (50 % por defecto) y cada entrega validada lo sube hasta el cupo objetivo, con evento `CUPO_INCREMENTADO` auditado.
+- **P2-04 (Persona 1).** Política `motor-integrado-v2`: el historial insuficiente es AVISO solo si el proveedor se validó con cupo reducido por esa causa y la compra cumple las reglas presupuestales, incluido su cupo. La evidencia de precio insuficiente, el modelo no disponible y los demás casos siguen en REVISION.
+- **P2-08 (Persona 1).** `sync:events` reemplaza cada identificador de usuario del evento (`usuario_*`, `*_por`) por una huella HMAC-SHA256 con la sal `EVENTOS_SAL_USUARIOS`. Sin esa sal no envía nada a ClickHouse. El lector de Persona 2 conserva esa huella.
+- **Extracción asistida de facturas (Persona 1, sobre el extractor de Persona 2).** En `/facturas`, el botón «Extraer datos del soporte» llama a `/api/py/facturas/extraer`, llena el formulario y marca los campos de baja confianza. Al registrar, el **servidor** vuelve a extraer el mismo archivo (huella verificada), compara y guarda en la auditoría y el outbox la extracción y las correcciones (`CORREGIDO` o `DIGITADO`). Es evidencia, nunca bloquea. Sin OCR para imágenes.
+- **Pendiente de Persona 2:** credenciales de ClickHouse y el SQL del rol de solo lectura en Neon (requiere autorización antes de aplicarlo).

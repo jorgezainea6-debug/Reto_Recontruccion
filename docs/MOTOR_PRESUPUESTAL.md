@@ -83,7 +83,7 @@ Los déficits de un rubro no se compensan con saldos positivos de otros: `defici
 - Toda emergencia nueva se crea con el rubro `RESERVA` al 5 % (`es_reserva = true`).
 - Ninguna solicitud puede imputarse a la reserva (`RUBRO_CONTINGENCIA`).
 - Para usar esos recursos, el coordinador reasigna porcentajes de la reserva a un rubro operativo mediante `/api/rubros/simular` y `/api/rubros/reasignar`.
-- Σ porcentajes ≤ 100 % y debe existir exactamente un rubro de reserva activo. No se puede aumentar la reserva por encima del saldo global.
+- Σ porcentajes = 100 % exactamente (adenda de Persona 2: si suma menos, `SUMA_DISTINTA_100`; si suma más, `PORCENTAJE_EXCESIVO`) y debe existir exactamente un rubro de reserva activo. No se puede aumentar la reserva por encima del saldo global.
 - Mientras una emergencia nueva no tiene rubros operativos, todo el presupuesto queda en `saldo_no_distribuido` y `disponible_operativo = 0`.
 
 ## Aportes
@@ -114,7 +114,7 @@ Ejemplo comprobado por las pruebas: reducir B a 800 M deja agua con tope 240 M f
 1. `simular` recibe el conjunto **completo** de rubros activos de la emergencia, sin duplicados ni rubros ajenos. Devuelve por rubro el porcentaje anterior y el propuesto, el tope anterior y el nuevo, el asignado vigente, el saldo resultante, el déficit, el estado resultante y las restricciones incumplidas. También devuelve una `version` (SHA-256 del estado leído). No escribe nada.
 2. `reasignar` recibe la misma propuesta y la `version`. Bajo el bloqueo de la emergencia recalcula la simulación. Si cambió algo desde la simulación responde `SIMULACION_DESACTUALIZADA`. Si la propuesta incumple restricciones responde `REASIGNACION_INVALIDA` con el detalle.
 
-Restricciones evaluadas: `PORCENTAJE_EXCESIVO`, `RESERVA_INVALIDA`, `RESERVA_SIN_COBERTURA`, `PISO_MINIMO`, `RESTRICCION_FINANCIACION` (el tope no puede quedar por debajo de los fondos destinados a ese rubro), `DEFICIT_AGRAVADO` y `DEFICIT_SIN_MEJORA`. Los porcentajes negativos o mayores que 100 se rechazan en la validación de entrada (422).
+Restricciones evaluadas: `PORCENTAJE_EXCESIVO`, `SUMA_DISTINTA_100`, `RESERVA_INVALIDA`, `RESERVA_SIN_COBERTURA`, `PISO_MINIMO`, `RESTRICCION_FINANCIACION` (el tope no puede quedar por debajo de los fondos destinados a ese rubro), `DEFICIT_AGRAVADO` y `DEFICIT_SIN_MEJORA`. Los porcentajes negativos o mayores que 100 se rechazan en la validación de entrada (422).
 
 Una reasignación ordinaria no puede crear ni empeorar déficits. Si ya existen déficits, la propuesta debe mejorar al menos uno, sin agravar los demás. La regularización puede ser parcial: las alertas cubiertas se cierran (`DEFICIT_RESUELTO`) y las restantes siguen abiertas con el déficit actualizado.
 

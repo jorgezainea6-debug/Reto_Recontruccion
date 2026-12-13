@@ -74,7 +74,7 @@ Alertas por hallazgo:
 | `MODELO_NO_DISPONIBLE` | Modelo `NO_DISPONIBLE` |
 | `POSIBLE_DUPLICIDAD_TERRITORIAL` | La asignación vigente más lo solicitado supera `cantidad_necesaria`. Solo se evalúa si la solicitud trae `necesidad_id`. |
 
-La solicitud guarda en `resultado_evaluacion` las señales, los `hallazgos`, `resultado_inicial`, `huella_datos`, `version_modelo` y `version_politica` (`motor-integrado-v1`). El evento `MODELO_EVALUADO` publica el resultado.
+La solicitud guarda en `resultado_evaluacion` las señales, los `hallazgos`, `resultado_inicial`, `huella_datos`, `version_modelo` y `version_politica` (`motor-integrado-v2` desde el 13/12/2026: historial insuficiente dentro del cupo progresivo → AVISO, P2-04; antes `motor-integrado-v1`). El evento `MODELO_EVALUADO` publica el resultado.
 
 ## Revisión humana
 

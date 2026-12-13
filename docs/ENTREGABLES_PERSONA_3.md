@@ -1,6 +1,6 @@
 # Entregables para Persona 3 · Frontend, visualizaciones, territorial y equidad
 
-> Estado al 13/12/2026, sobre la rama `integracion/escudo-final` @ `81cb984`. Escrito por Persona 1. Todo lo descrito aquí se **probó en local**: las 12 páginas responden 200 y el build termina sin errores. **No hay Preview en Vercel todavía.** Contexto general: [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md).
+> Estado al 13/12/2026, sobre la rama `integracion/escudo-final` (ya incluye tu PR #1, vía la unión con `parte_analitica`). Escrito por Persona 1. Todo lo descrito aquí se **probó en local**: las 12 páginas responden 200 y el build termina sin errores. **No hay Preview en Vercel todavía.** Contexto general: [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md).
 >
 > No hace falta reconstruir nada: las pantallas ya están conectadas al backend real. Lo que te pedimos es **revisar, pulir y validar**.
 
@@ -42,7 +42,7 @@ Tu rama es `frontend` @ `5a41ee8`, pasando por `integracion/backend-frontend` @ 
 | **Adaptados por Persona 1** (conectados al backend real) | `components/Sidebar.tsx`, `app/layout.tsx`, `app/page.tsx` (inicio), `app/territorial/page.tsx`, y las páginas `actores`, `rubros`, `asignaciones`, `facturas`, `proveedores`, `revisiones`, `auditoria` e `ingresar` |
 | **Nuevos de Persona 1** | `lib/escudo.ts`, `components/Sesion.tsx`, `components/Operacion.tsx`, `components/Evaluacion.tsx` |
 | **De Persona 2** (no tocar) | `app/laboratorio`, `app/demo`, `components/Laboratorio*.tsx`, `Sobrecosto.tsx`, `Proveedor.tsx`, `GraficoPrecio.tsx`, `lib/api.ts` |
-| **Obsoletos** (ninguna página los importa) | `lib/services/api-backend.ts` (tiene los 4 warnings de lint), `lib/services/api-ml.ts`, `lib/demo.ts` (solo lo usa `api-ml.ts`) |
+| **Obsoletos, ya retirados en tu PR #1** | `lib/services/api-backend.ts` (tiene los 4 warnings de lint), `lib/services/api-ml.ts`, `lib/demo.ts` (solo lo usa `api-ml.ts`) |
 
 **Pantallas conectadas:**
 
@@ -71,7 +71,7 @@ Tu rama es `frontend` @ `5a41ee8`, pasando por `integracion/backend-frontend` @ 
 | P3-01 | Revisar la experiencia de uso de las pantallas reescritas: textos, orden, estados vacíos y errores | `app/*/page.tsx`, `components/Sesion.tsx`, `Operacion.tsx`, `Evaluacion.tsx` | Todos los de la tabla 1 | Lista de ajustes, o un PR hacia `integracion/escudo-final` | Recorrido completo con los 4 roles sin errores de consola. No se pierde la advertencia de «percentil no es probabilidad de fraude» ni la de equidad | P0 |
 | P3-02 | Habilitar Vercel sobre el repositorio (tu cuenta, `jorgezainea6-debug`, es la dueña) | — | — | Instalar la app de Vercel en GitHub para este repo, **o** confirmar que Persona 1 despliegue por CLI sin conectar Git | Decisión escrita. Nada se despliega sin la autorización de Persona 1 | P0 |
 | P3-03 | Acceso del jurado al Preview | Configuración de Vercel | — | Shareable Link o cuenta invitada. **No desactivar Deployment Protection** | El jurado abre el Preview sin credenciales de Vercel | P0 (después del Preview) |
-| P3-04 | Retirar los archivos obsoletos y los 4 warnings de lint | `lib/services/api-backend.ts`, `lib/services/api-ml.ts`, `lib/demo.ts` | — | PR que los elimina, o la justificación para conservarlos | `npm run lint` termina con 0 warnings, y `npm run build` y `npm run test` pasan | P1 |
+| P3-04 | Retirar los archivos obsoletos y los 4 warnings de lint | `lib/services/api-backend.ts`, `lib/services/api-ml.ts`, `lib/demo.ts` | — | PR que los elimina, o la justificación para conservarlos | `npm run lint` termina con 0 warnings, y `npm run build` y `npm run test` pasan | P1 · **hecho en el PR #1** (incluido en la integración; lint con 0 warnings) |
 | P3-05 | Validar en el Preview (sin escrituras) | — | `/api/sesion`, `/api/dashboard`, `/api/equidad`, `/api/necesidades` | Las 12 páginas cargan en el Preview | Capturas o una lista de chequeo con cada página y rol; sin errores 500 | P0 (después del Preview) |
 | P3-06 | Mapa o vista territorial con el DANE real | `app/territorial/page.tsx`, `data/referencia/municipios_dane.csv` | `/api/necesidades`, `/api/equidad?agrupar=municipio` | Mostrar los municipios reales cuando haya homologación; mientras tanto, rotular los `D000x` como sintéticos | Ningún municipio sintético aparece como si fuera del DANE | P1 |
 | P3-07 | Visualizaciones de equidad | `app/territorial/page.tsx`, `components/Grafico.tsx` | `/api/equidad` | Gráficas por tamaño y por departamento que muestren el tamaño de la muestra | Los grupos con `muestra_pequena` quedan marcados | P1 |

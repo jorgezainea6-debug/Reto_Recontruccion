@@ -11,6 +11,8 @@ Commits del 13/12/2026, publicados en GitHub sin force:
 | `1dc4b27` | Merge de `Backper1` en la integración. `Backper1` queda como ancestro |
 | `92d7668` | Cierre técnico: serie DIAN firmada, reglas de revisión, tabla de ingesta y ajustes para Vercel |
 | `81cb984` | Python 3.12 fijado (`.python-version`) para la función de Vercel |
+| `6e836be`, `6adaf98` | Estado de Vercel y arreglo del build (seed y verify fuera de la subida) |
+| merge de `parte_analitica` | Unión con Persona 2 (`b4ddd99`), incluido el PR #1 de Persona 3 |
 | (este cierre) | Documentación final: [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md), [CIERRE_PERSONA_1.md](CIERRE_PERSONA_1.md), [ENTREGABLES_PERSONA_2.md](ENTREGABLES_PERSONA_2.md), [ENTREGABLES_PERSONA_3.md](ENTREGABLES_PERSONA_3.md), [PLAN_ENTREGA_FINAL.md](PLAN_ENTREGA_FINAL.md) |
 
 Se hizo push de `Backper1` y `integracion/escudo-final`. No se hizo merge a `main` ni despliegue en Vercel.

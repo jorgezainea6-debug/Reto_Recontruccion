@@ -1,6 +1,6 @@
 # Cierre de Persona 1 · Backend, PostgreSQL, motor presupuestal, facturación y gobernanza
 
-> Balance al 13/12/2026, sobre `integracion/escudo-final` @ `81cb984`. Distingue lo **probado en local** de lo **verificado en Neon** y de lo **verificado en Vercel** (nada todavía). El contexto general está en [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md).
+> Balance al 13/12/2026, sobre `integracion/escudo-final` (incluye la unión con Persona 2 y el PR #1 de Persona 3). Distingue lo **probado en local** de lo **verificado en Neon** y de lo **verificado en Vercel** (nada todavía). El contexto general está en [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md).
 
 ## Responsabilidades iniciales
 
@@ -48,10 +48,14 @@ Según la división del equipo (README) y las fases A–D, Persona 1 respondía 
 | 22 | Cancelar asignaciones que ya tienen facturas o pagos | Parcial | Se puede cancelar lo no comprometido; falta el ajuste documental |
 | 23 | Tope por demanda pendiente de cada necesidad | Parcial | Hoy la sobrecobertura solo envía a revisión |
 | 24 | Identidad real y roles SQL de mínimo privilegio | Pendiente (P2) | Fuera del alcance del MVP |
-| 25 | Confirmación de la tabla `raw_eventos_outbox` y de la regla de historial insuficiente | Depende de Persona 2 | [ENTREGABLES_PERSONA_2.md](ENTREGABLES_PERSONA_2.md) |
+| 25 | Confirmación de la tabla `raw_eventos_outbox` y de la regla de historial insuficiente | Completada y probada (P2-02 confirmada; P2-04 implementada como `motor-integrado-v2`) | [ENTREGABLES_PERSONA_2.md](ENTREGABLES_PERSONA_2.md) |
 | 26 | Credenciales de ClickHouse | Depende de Persona 2 | — |
 | 27 | Conexión de Vercel con el repositorio (cuenta dueña: `jorgezainea6-debug`) | Depende de Persona 3 | Alternativa: desplegar con la CLI sin conectar Git |
-| 28 | Revisión visual y de uso de las pantallas que reescribimos | Depende de Persona 3 | [ENTREGABLES_PERSONA_3.md](ENTREGABLES_PERSONA_3.md) |
+| 28 | Revisión visual y de uso de las pantallas que reescribimos | Depende de Persona 3 |
+| 29 | Unión con Persona 2 (cupo progresivo, extractor, lector de eventos) y PR #1 de Persona 3 | Completada y probada en local | Vitest 142/142, pytest 105 + 8 omitidas, demo 24/24 |
+| 30 | P2-08: identificadores de usuario con huella HMAC en `sync:events` | Implementada; validación externa pendiente | Falta ClickHouse y la sal |
+| 31 | Pantalla de corrección de facturas con evidencia de extracción | Completada y probada en local | Prueba 11c y extractor real con la factura XML de ejemplo |
+| 32 | Rol de solo lectura en Neon para Persona 2 | Depende de Persona 2 y de tu autorización | Falta el SQL | [ENTREGABLES_PERSONA_3.md](ENTREGABLES_PERSONA_3.md) |
 
 ## Qué nos falta
 

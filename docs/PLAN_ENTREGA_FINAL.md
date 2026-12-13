@@ -18,7 +18,7 @@
 
 | # | Actividad | Responsable | Apoyo | Dependencias | Estado | Prioridad | Entregable | Criterio de aceptación |
 |---|---|---|---|---|---|---|---|---|
-| A1 | Integración de las tres ramas con pruebas | P1 | P2, P3 | — | Completada | P0 | `integracion/escudo-final` | Vitest 134/134, pytest 83 pasadas y 5 omitidas, build OK, demo 24/24 (todo en local) |
+| A1 | Integración de las tres ramas con pruebas | P1 | P2, P3 | — | Completada | P0 | `integracion/escudo-final` | Vitest 142/142, pytest 105 pasadas y 8 omitidas, build OK, demo 24/24 tras la unión con Persona 2 (todo en local) |
 | A2 | Documentación de cierre | P1 | — | A1 | Completada | P0 | `docs/*` | Sin contradicciones ni secretos |
 | A3 | Decidir cómo se conecta Vercel: Git (app instalada por la cuenta dueña) o CLI | P3 | P1 | — | Pendiente | P0 | Decisión escrita | Acordada por P1 y P3 |
 | A4 | Iniciar sesión en Vercel y autorizar la creación del proyecto Preview | Usuario (P1) | — | A3 | Pendiente de autorización | P0 | Proyecto creado con el framework **Next.js** | Proyecto creado sin dominio de producción |
@@ -41,13 +41,16 @@
 | # | Actividad | Responsable | Apoyo | Dependencias | Estado | Prioridad | Entregable | Criterio de aceptación |
 |---|---|---|---|---|---|---|---|---|
 | C1 | Credenciales de ClickHouse por un canal privado | P2 | P1 | — | Pendiente | P1 (P0 si la demo lo muestra) | Credenciales | `npm run sync:events` termina con código 0 y los eventos quedan en `PROCESADO` |
-| C2 | Confirmar la tabla `raw_eventos_outbox` | P2 | P1 | — | Pendiente | P1 | Confirmación o PR | Las columnas aceptadas coinciden con el DDL |
-| C3 | Política de historial insuficiente (hoy → REVISION) | P2 | P1 | — | Pendiente | P1 | Decisión | Si cambia, nueva versión de política con pruebas |
-| C4 | Revisar el mapeo de niveles de riesgo | P2 | P1 | — | Pendiente | P1 | Confirmación | Todos los niveles quedan mapeados |
+| C2 | Confirmar la tabla `raw_eventos_outbox` | P2 | P1 | — | Completada | P1 | Confirmación o PR | Las columnas aceptadas coinciden con el DDL |
+| C3 | Política de historial insuficiente (P2-04: AVISO dentro del cupo progresivo) | P2 | P1 | — | Completada | P1 | Decisión | Si cambia, nueva versión de política con pruebas |
+| C4 | Revisar el mapeo de niveles de riesgo | P2 | P1 | — | Completada | P1 | Confirmación | Todos los niveles quedan mapeados |
 | C5 | Parquet de proveedores (entrega privada o regeneración) | P2 | — | — | Pendiente | P1 | Archivo local, no versionado | pytest con 88 pasadas y 0 omitidas |
-| C6 | Archivos obsoletos y 4 warnings de lint | P3 | — | — | Pendiente | P1 | PR | Lint con 0 warnings |
+| C6 | Archivos obsoletos y 4 warnings de lint | P3 | — | — | Completada (PR #1) | P1 | PR | Lint con 0 warnings |
 | C7 | Visualizaciones de equidad y territorial con sus advertencias | P3 | P1 | — | Parcial | P1 | PR | Las muestras pequeñas quedan marcadas |
 | C8 | Video y guion de la demo | Todos | — | B1 | Pendiente | P0 | Video | Se basa en [GUIA_DEMO.md](GUIA_DEMO.md) |
+
+| C9 | Rol de solo lectura en Neon para el lector de Persona 2 | P2 | P1 | SQL de Persona 2 y autorización | Pendiente | P1 | SQL revisado y aplicado | Solo `SELECT` en el esquema `escudo`, solo en development |
+| C10 | Sal `EVENTOS_SAL_USUARIOS` para `sync:events` | P1 | P2 | C1 | Pendiente | P1 | Variable por canal privado | 32+ caracteres; nunca en el repo ni en Vercel |
 
 ## D. Trabajo futuro
 
@@ -55,7 +58,7 @@
 |---|---|---|---|---|---|---|---|---|
 | D1 | Identidad real (OIDC) y roles SQL de mínimo privilegio | P1 | — | — | Pendiente | P2 | Diseño | — |
 | D2 | Integraciones reales con la DIAN, RUES y los bancos | P1 | P2 | Convenios | Pendiente | P2 | — | — |
-| D3 | Eventos faltantes del acuerdo y `usuario_id` anonimizado con hash | P1 | P2 | C2 | Pendiente | P2 | PR | Pruebas por evento |
+| D3 | Eventos faltantes del acuerdo y `usuario_id` anonimizado con hash | P1 | P2 | C2 | Parcial: `usuario_id` con huella HMAC hecho; eventos faltantes abiertos | P2 | PR | Pruebas por evento |
 | D4 | Homologar los municipios sintéticos con DIVIPOLA | P3 | P1 | — | Pendiente | P2 | Tabla de equivalencias | Migración 007 |
 | D5 | Ajuste documental al cancelar asignaciones con facturas, y tope por demanda pendiente | P1 | — | — | Parcial | P2 | PR | Pruebas |
 | D6 | Encadenar la auditoría con hash | P1 | — | — | Pendiente | P2 | Migración 007 | Se detecta cualquier alteración |

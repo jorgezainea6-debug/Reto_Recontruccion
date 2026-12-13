@@ -1,6 +1,6 @@
 # Entregables para Persona 2 · Modelos, ingeniería de datos y ClickHouse
 
-> Estado al 13/12/2026, sobre la rama `integracion/escudo-final` @ `81cb984`. Escrito por Persona 1. Todo lo descrito aquí se **probó en local**: nada está desplegado en Vercel y nada se ha enviado a ClickHouse. Contexto general: [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md).
+> Estado al 13/12/2026, sobre la rama `integracion/escudo-final` (ya incluye tu `parte_analitica` @ `b4ddd99`). Escrito por Persona 1. Todo lo descrito aquí se **probó en local**: nada está desplegado en Vercel y nada se ha enviado a ClickHouse. Contexto general: [ESTADO_FINAL_PROYECTO.md](ESTADO_FINAL_PROYECTO.md).
 
 ## 1. Qué construimos alrededor de tus modelos
 
@@ -103,6 +103,22 @@ npm run sync:events ─► outbox PENDIENTE → ClickHouse (tabla raw_eventos_ou
 
 ## 6. Actividades pendientes
 
+**Estado tras tu respuesta (13/12/2026):**
+
+| ID | Estado |
+|---|---|
+| P2-01 | Pendiente: credenciales de ClickHouse por un canal privado (usuario que solo escribe `raw_eventos_outbox`) |
+| P2-02 | **Cerrada**: `raw_eventos_outbox` es la tabla del backend con su DDL; tu copia es `processed_eventos_outbox` |
+| P2-03 | Pendiente del Preview |
+| P2-04 | **Cerrada**: implementada tu propuesta como `motor-integrado-v2` (AVISO dentro del cupo progresivo; si no, REVISION o bloqueo), con pruebas |
+| P2-05 | **Cerrada**: mapeo confirmado |
+| P2-06 | Pendiente (5 pruebas omitidas en nuestro equipo) |
+| P2-07 | Abierta, P2 |
+| P2-08 | **Cerrada**: huellas HMAC-SHA256 con la sal `EVENTOS_SAL_USUARIOS` en `sync:events` para todo identificador de usuario; sin sal no se envía. Tu lector usa esa huella |
+| P2-09 | **Cerrada**: «Servicios de transporte» queda en EVIDENCIA_INSUFICIENTE (sin precios TVEC comparables), documentado |
+| Pantalla de corrección de facturas | **Hecha**: `/facturas` → «Extraer datos del soporte»; el servidor guarda la extracción y las correcciones en la auditoría |
+| Rol de solo lectura en Neon | Pendiente: envía el SQL; se revisa y se aplica solo con autorización |
+
 | ID | Actividad | Entregable | Archivos | Criterio de aceptación | Prioridad |
 |---|---|---|---|---|---|
 | P2-01 | Credenciales y base de ClickHouse | Pasar `CLICKHOUSE_URL`, usuario y contraseña **por un canal privado**, nunca en el repo ni por el chat del grupo. El usuario debe tener permiso de `CREATE TABLE` e `INSERT` en `escudo` | `.env.example`, `src/server/sync/sinks.ts` | `npm run sync:events` devuelve código 0 y los eventos pasan a `PROCESADO` | P0 para la demo con ClickHouse; P1 si la demo va sin él |
@@ -123,7 +139,7 @@ Sin credenciales, en local:
 ```bash
 python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt
 # PostgreSQL de pruebas en 127.0.0.1:5433 (nunca el 5432)
-pytest -q                      # hoy: 83 pasadas y 5 omitidas (falta el parquet)
+pytest -q                      # hoy en nuestro equipo: 105 pasadas y 8 omitidas (parquet y ClickHouse local)
 uvicorn escudo.api.app:app --port 8000
 curl -X POST localhost:8000/api/py/evaluar/precio -H "content-type: application/json" \
   -d '{"producto":"AGUA POTABLE BOLSA 6 L","cantidad":100,"precio_unitario":2500}'
