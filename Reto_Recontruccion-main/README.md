@@ -97,6 +97,12 @@ npm run dev        # Next.js en :3000 + FastAPI en :8001
 Flujo para un módulo nuevo: endpoint en `escudo/api/rutas/*.py` → tipo en `lib/tipos.ts` →
 página en `app/<modulo>/page.tsx` con `useApi(...)`.
 
+## Interfaz Persona 3
+
+La interfaz se conserva en Next.js (no se crea una aplicación Streamlit paralela). Sus nueve páginas cubren el dashboard, actores, rubros, proveedores, asignaciones, facturas, laboratorio, impacto territorial y auditoría. Las vistas de demostración se centralizan en `lib/demo.ts` y deben permanecer marcadas como sintéticas. Las operaciones sin endpoint confirmado se presentan como borradores locales, sin afirmar que fueron guardadas.
+
+La matriz de rutas disponibles, dependencias de Personas 1 y 2 y pasos de integración está en [`docs/INTEGRACION_FRONTEND.md`](docs/INTEGRACION_FRONTEND.md).
+
 ## Reglas de trabajo
 
 - **Ramas**: `p1/<tema>`, `p2/<tema>`, `p3/<tema>` → Pull Request a `main`. No hacer push directo a `main`.

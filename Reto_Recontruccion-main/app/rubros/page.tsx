@@ -17,7 +17,8 @@ export default function Rubros() {
   const [operacion, setOperacion] = useState<Operacion>("APORTE");
   const [proyeccion, setProyeccion] = useState<VistaProyeccion | null>(null);
   const [mensaje, setMensaje] = useState("");
-  const rubros = datos ?? DEMO_RUBROS;
+  const rubros = datos?.length ? datos : DEMO_RUBROS;
+  const usandoDemo = esDemo || !datos?.length;
   const presupuestoBase = rubros.reduce((suma, rubro) => suma + rubro.tope, 0);
   const porcentajesBase = useMemo(() => rubros.map((rubro) => (
     rubro.porcentaje ?? (presupuestoBase > 0 ? rubro.tope / presupuestoBase : 0)
@@ -81,7 +82,7 @@ export default function Rubros() {
   return (
     <>
       <Encabezado titulo="Presupuesto y cupos" subtitulo="Topes por rubro, compromisos y saldo disponible" />
-      <FuenteDatos esDemo={esDemo} error={error} />
+      <FuenteDatos esDemo={usandoDemo} error={error} />
       {cargando && <p className="-mt-3 mb-4 text-xs text-texto-3">Consultando topes y saldos…</p>}
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">

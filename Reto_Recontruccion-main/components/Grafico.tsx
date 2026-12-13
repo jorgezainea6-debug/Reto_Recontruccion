@@ -5,7 +5,7 @@ import type { Config, Data, Layout } from "plotly.js-dist-min";
 
 /** Layout base: ejes y grilla recesivos, tipografía de la app, tooltips activos. */
 const BASE: Partial<Layout> = {
-  font: { family: "var(--font-geist-sans), Arial, sans-serif", size: 12, color: "#52514e" },
+  font: { family: "var(--fuente-sans), Arial, sans-serif", size: 12, color: "#52514e" },
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "rgba(0,0,0,0)",
   margin: { t: 10, r: 10, b: 40, l: 60 },

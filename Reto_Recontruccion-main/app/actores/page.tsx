@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { EnConstruccion, Encabezado, FuenteDatos, Kpi, Tarjeta, Tabla } from "@/components/ui";
+import Grafico, { SERIES } from "@/components/Grafico";
+import { Badge, EnConstruccion, Encabezado, FuenteDatos, Kpi, Tarjeta, Tabla } from "@/components/ui";
 import { formatoCOP, formatoNum, useApi } from "@/lib/api";
 import { DEMO_ACTORES, DEMO_APORTES } from "@/lib/demo";
 import type { MovimientoAporte, SaldoActor } from "@/lib/tipos";
@@ -16,7 +17,8 @@ export default function Actores() {
   const { datos, error, cargando, esDemo } = useApi<SaldoActor[]>("/actores", DEMO_ACTORES);
   const [borrador, setBorrador] = useState<BorradorAporte | null>(null);
   const [mensaje, setMensaje] = useState("");
-  const actores = datos ?? DEMO_ACTORES;
+  const actores = datos?.length ? datos : DEMO_ACTORES;
+  const usandoDemo = esDemo || !datos?.length;
 
   function prepararBorrador(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -45,7 +47,7 @@ export default function Actores() {
   return (
     <>
       <Encabezado titulo="Actores y financiación" subtitulo="Organizaciones aportantes, movimientos y saldo disponible" />
-      <FuenteDatos esDemo={esDemo} error={error} />
+      <FuenteDatos esDemo={usandoDemo} error={error} />
       {cargando && <p className="-mt-3 mb-4 text-xs text-texto-3">Consultando el registro de actores…</p>}
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
@@ -108,6 +110,7 @@ export default function Actores() {
       </Tarjeta>
 
       <Tarjeta titulo="Historial de aportes">
+        <div className="mb-3"><Badge tipo="sintetico">MOVIMIENTOS DE EJEMPLO · NO REGISTRADOS</Badge></div>
         <Tabla<MovimientoAporte> filas={DEMO_APORTES} columnas={[
           { clave: "id", titulo: "Referencia" },
           { clave: "actor", titulo: "Actor" },
@@ -117,6 +120,14 @@ export default function Actores() {
           { clave: "soporte", titulo: "Soporte" },
         ]} />
         <p className="mt-3 text-xs text-texto-2">El historial de esta tabla es una muestra sintética; la API de actores todavía no expone movimientos.</p>
+      </Tarjeta>
+
+      <Tarjeta titulo="Aportes por organización · muestra">
+        <div className="mb-2"><Badge tipo="sintetico">SERIE FICTICIA</Badge></div>
+        <Grafico alto={260} data={[{
+          type: "bar", orientation: "h", y: DEMO_APORTES.map((aporte) => aporte.actor), x: DEMO_APORTES.map((aporte) => aporte.monto),
+          marker: { color: SERIES[0] }, hovertemplate: "%{y}<br>Aporte de ejemplo: %{x:$,.0f}<extra></extra>",
+        }]} layout={{ xaxis: { tickprefix: "$", tickformat: ".2s", title: { text: "COP · datos sintéticos" } }, yaxis: { automargin: true } }} />
       </Tarjeta>
 
       <EnConstruccion responsable="Persona 1 · integración de escritura" pendientes={[

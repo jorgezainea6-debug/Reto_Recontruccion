@@ -44,8 +44,9 @@ export function FuenteDatos({ esDemo, haySinteticos, error }: { esDemo: boolean;
     <div className={`mb-5 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
       esDemo ? "border-amber-200 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-950"
     }`}>
-      {esDemo ? <Badge tipo="sintetico">MODO DEMO · DATOS FICTICIOS</Badge> : <span className="font-semibold">Datos recibidos desde la API</span>}
+      {esDemo ? <Badge tipo="sintetico">MODO DEMO · DATOS FICTICIOS</Badge> : <span className="font-semibold">API respondió · revisa la fuente registrada</span>}
       {!esDemo && haySinteticos && <Badge tipo="sintetico">Incluye registros sintéticos</Badge>}
+      {!esDemo && <span className="text-xs">Una respuesta de API no garantiza que el dato sea oficial.</span>}
       {error && (
         <details className="text-xs">
           <summary className="cursor-pointer font-medium">Estado de conexión</summary>

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { DecisionBadge, EnConstruccion, Encabezado, FuenteDatos, Kpi, Tarjeta } from "@/components/ui";
-import { formatoCOP, postApi, useApi } from "@/lib/api";
+import { DecisionBadge, EnConstruccion, Encabezado, FuenteDatos, Tarjeta } from "@/components/ui";
+import { formatoCOP, useApi } from "@/lib/api";
 import { DEMO_ACTORES, DEMO_MUNICIPIOS, DEMO_PROVEEDORES, DEMO_RESUMEN, DEMO_RUBROS } from "@/lib/demo";
 import { evaluarPrecio } from "@/lib/services/api-ml";
 import type { Municipio, Proveedor, Resumen, Rubro, SaldoActor } from "@/lib/tipos";
@@ -12,7 +12,7 @@ type Decision = "ELEGIBLE" | "REVISION" | "BLOQUEADA";
 type Resultado = {
   valor_total: number; decision: Decision; bloqueos: string[]; alertas: string[];
   municipio: string; proveedor: string; rubro: string; producto: string;
-  precioReferencia: number; limitePrecio: number; desviacion: number; esDemo: boolean;
+  justificacion: string; precioReferencia: number; limitePrecio: number; desviacion: number; esDemo: boolean;
 };
 
 const entrada = "mt-1 block w-full rounded-lg border border-borde bg-white px-3 py-2 text-sm outline-none focus:border-institucional focus:ring-2 focus:ring-institucional/15";
@@ -28,7 +28,11 @@ export default function Asignaciones() {
   const proveedores = apiProveedores.datos?.length ? apiProveedores.datos : DEMO_PROVEEDORES;
   const municipios = apiMunicipios.datos?.length ? apiMunicipios.datos : DEMO_MUNICIPIOS;
   const presupuesto = apiResumen.datos ?? DEMO_RESUMEN;
-  const usaDemo = [apiActores, apiRubros, apiProveedores, apiMunicipios, apiResumen].some((api) => api.esDemo || !api.datos?.length);
+  const usaDemo = apiActores.esDemo || !apiActores.datos?.length
+    || apiRubros.esDemo || !apiRubros.datos?.length
+    || apiProveedores.esDemo || !apiProveedores.datos?.length
+    || apiMunicipios.esDemo || !apiMunicipios.datos?.length
+    || apiResumen.esDemo || !apiResumen.datos;
   const errorApi = [apiActores, apiRubros, apiProveedores, apiMunicipios, apiResumen].find((api) => api.error)?.error;
 
   const [resultado, setResultado] = useState<Resultado | null>(null);
@@ -46,7 +50,8 @@ export default function Asignaciones() {
     const cantidad = Number(formulario.get("cantidad"));
     const precioUnitario = Number(formulario.get("precio_unitario"));
     const precioReferencia = Number(formulario.get("precio_referencia"));
-    if (!actor || !rubro || !proveedor || !municipio || !producto || cantidad <= 0 || precioUnitario <= 0 || precioReferencia <= 0) {
+    const justificacion = String(formulario.get("justificacion") ?? "").trim();
+    if (!actor || !rubro || !proveedor || !municipio || !producto || justificacion.length < 12 || cantidad <= 0 || precioUnitario <= 0 || precioReferencia <= 0) {
       setError("Completa todos los campos requeridos con valores válidos.");
       setResultado(null);
       return;
@@ -82,10 +87,11 @@ export default function Asignaciones() {
         proveedor: proveedor.razon_social,
         rubro: rubro.nombre,
         producto,
+        justificacion,
         precioReferencia: precio.precio_referencia,
         limitePrecio: precio.limite_superior,
         desviacion: precio.desviacion_porcentual,
-        esDemo: escenarioDemo,
+        esDemo: escenarioDemo || precio.es_sintetico,
       });
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No se pudo consultar el motor de evaluación.");
@@ -160,6 +166,7 @@ export default function Asignaciones() {
           <div><dt className="text-texto-2">Rubro</dt><dd className="font-medium">{resultado.rubro}</dd></div>
           <div><dt className="text-texto-2">Proveedor</dt><dd className="font-medium">{resultado.proveedor}</dd></div>
           <div><dt className="text-texto-2">Producto</dt><dd className="font-medium">{resultado.producto}</dd></div>
+          <div className="sm:col-span-2 xl:col-span-4"><dt className="text-texto-2">Justificación ingresada</dt><dd className="mt-1">{resultado.justificacion}</dd></div>
           <div><dt className="text-texto-2">Límite de precio demo</dt><dd>{formatoCOP(resultado.limitePrecio)}</dd></div>
           <div><dt className="text-texto-2">Desviación frente a referencia</dt><dd>{resultado.desviacion.toLocaleString("es-CO", { maximumFractionDigits: 1 })} %</dd></div>
         </dl>

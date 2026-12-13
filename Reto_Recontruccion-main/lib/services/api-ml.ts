@@ -8,18 +8,23 @@ import type { BrechaDemo, Municipio, ResultadoPrecioDemo } from "@/lib/tipos";
 export function evaluarPrecio(entrada: {
   precioOfertado: number;
   precioReferencia: number;
-  limiteSuperior: number;
+  limiteSuperior?: number;
+  q1?: number;
+  q3?: number;
 }): ResultadoPrecioDemo {
   const precioReferencia = Math.max(0, entrada.precioReferencia);
+  const limiteCalculado = entrada.q1 != null && entrada.q3 != null
+    ? entrada.q3 + 1.5 * Math.max(0, entrada.q3 - entrada.q1)
+    : entrada.limiteSuperior ?? precioReferencia;
   const desviacion = precioReferencia > 0
     ? ((entrada.precioOfertado - precioReferencia) / precioReferencia) * 100
     : 0;
   return {
     precio_ofertado: entrada.precioOfertado,
     precio_referencia: precioReferencia,
-    limite_superior: entrada.limiteSuperior,
+    limite_superior: limiteCalculado,
     desviacion_porcentual: desviacion,
-    alerta: entrada.precioOfertado > entrada.limiteSuperior,
+    alerta: entrada.precioOfertado > limiteCalculado,
     fuente: `${ETIQUETA_DEMO} No se consultó el Modelo 1.`,
     es_sintetico: true,
   };

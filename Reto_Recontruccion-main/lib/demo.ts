@@ -18,7 +18,7 @@ export const DEMO_RESUMEN: Resumen = {
     disponible: 8_100_000_000,
     pagado: 2_800_000_000,
     actores: 6,
-    proveedores: 18,
+    proveedores: 4,
     retenidas: 3,
     alertas: 5,
   },
@@ -67,9 +67,9 @@ export const DEMO_MUNICIPIOS: Municipio[] = [
 ];
 
 export const DEMO_AUDITORIA: RegistroAuditoria[] = [
-  { id: 1, usuario: "operador.demo", fecha: "2026-12-01T14:20:00-05:00", operacion: "SIMULACIÓN", entidad: "asignación", entidad_id: "DEMO-A01", justificacion: "Escenario de interfaz", modelo: "M1-demo", version_modelo: "demo", politica: "sin persistencia", resultado_revision: "Muestra sintética" },
-  { id: 2, usuario: "analista.demo", fecha: "2026-12-02T09:10:00-05:00", operacion: "CONSULTA", entidad: "proveedor", entidad_id: "900000101", justificacion: "Prueba de navegación", modelo: null, version_modelo: null, politica: null, resultado_revision: "Muestra sintética" },
-  { id: 3, usuario: "operador.demo", fecha: "2026-12-03T16:45:00-05:00", operacion: "VISTA", entidad: "municipio", entidad_id: "05001", justificacion: "Vista territorial de ejemplo", modelo: null, version_modelo: null, politica: null, resultado_revision: "Muestra sintética" },
+  { id: 1, usuario: "operador.demo", fecha: "2026-12-01T14:20:00-05:00", operacion: "SIMULACIÓN", entidad: "asignación", entidad_id: "DEMO-A01", justificacion: "Escenario de interfaz", modelo: "M1-demo", version_modelo: "demo", politica: "sin persistencia", resultado_revision: "Muestra sintética", estado_anterior: { estado: "BORRADOR", valor: 0 }, estado_nuevo: { estado: "ESCENARIO", valor: 82000000 } },
+  { id: 2, usuario: "analista.demo", fecha: "2026-12-02T09:10:00-05:00", operacion: "CONSULTA", entidad: "proveedor", entidad_id: "900000101", justificacion: "Prueba de navegación", modelo: null, version_modelo: null, politica: null, resultado_revision: "Muestra sintética", estado_anterior: null, estado_nuevo: { vista: "ficha de proveedor (demo)" } },
+  { id: 3, usuario: "operador.demo", fecha: "2026-12-03T16:45:00-05:00", operacion: "VISTA", entidad: "municipio", entidad_id: "05001", justificacion: "Vista territorial de ejemplo", modelo: null, version_modelo: null, politica: null, resultado_revision: "Muestra sintética", estado_anterior: null, estado_nuevo: { fuente: "sintética" } },
 ];
 
 export const DEMO_FACTURAS: Factura[] = [

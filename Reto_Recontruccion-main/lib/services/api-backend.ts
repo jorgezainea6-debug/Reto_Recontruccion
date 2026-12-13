@@ -24,12 +24,15 @@ export const simularAsignacion = (entrada: unknown) => postApi<{
 }>("/asignaciones/simular", entrada);
 
 /** Contrato reservado. Persona 1 debe confirmar la ruta y las reglas transaccionales. */
-export async function registrarAporte(_actorId: number, _entrada: unknown): Promise<never> {
+export async function registrarAporte(actorId: number, entrada: unknown): Promise<never> {
+  void actorId;
+  void entrada;
   throw new IntegracionPendienteError("Registrar aporte");
 }
 
 /** Contrato reservado. La evaluación simulada no aprueba ni crea asignaciones reales. */
-export async function crearAsignacion(_entrada: unknown): Promise<never> {
+export async function crearAsignacion(entrada: unknown): Promise<never> {
+  void entrada;
   throw new IntegracionPendienteError("Crear asignación");
 }
 
@@ -38,6 +41,7 @@ export async function consultarFacturas(): Promise<Factura[]> {
   throw new IntegracionPendienteError("Consultar facturas");
 }
 
-export async function registrarFactura(_entrada: unknown): Promise<never> {
+export async function registrarFactura(entrada: unknown): Promise<never> {
+  void entrada;
   throw new IntegracionPendienteError("Registrar factura");
 }
