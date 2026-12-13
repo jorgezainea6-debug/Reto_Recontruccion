@@ -20,7 +20,7 @@ const BASE: Partial<Layout> = {
 const CONFIG: Partial<Config> = { displaylogo: false, responsive: true, locale: "es" };
 
 /** Wrapper mínimo de Plotly (carga diferida, sin SSR). */
-export default function Grafico({ data, layout, alto = 320 }: { data: Data[]; layout?: Partial<Layout>; alto?: number }) {
+export default function Grafico({ data, layout, alto = 320, etiqueta = "Gráfico interactivo; los valores también están en la tabla o el texto de esta tarjeta" }: { data: Data[]; layout?: Partial<Layout>; alto?: number; etiqueta?: string }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function Grafico({ data, layout, alto = 320 }: { data: Data[]; la
     };
   }, [data, layout, alto]);
 
-  return <div ref={ref} style={{ minHeight: alto }} />;
+  return <div ref={ref} role="figure" aria-label={etiqueta} style={{ minHeight: alto }} />;
 }
 
 /** Colores de datos (validados para daltonismo: ver skill dataviz). */

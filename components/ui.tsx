@@ -111,7 +111,7 @@ export function Tabla<T extends Record<string, unknown>>({ filas, columnas }: { 
         <thead>
           <tr className="border-b border-borde text-left text-xs uppercase tracking-wide text-texto-2">
             {columnas.map((c) => (
-              <th key={c.clave} className="py-2 pr-4 font-medium">{c.titulo}</th>
+              <th key={c.clave} scope="col" className="py-2 pr-4 font-medium">{c.titulo}</th>
             ))}
           </tr>
         </thead>

@@ -39,7 +39,7 @@ export default function Sidebar() {
   return (
     <aside className="w-full shrink-0 bg-institucional px-3 py-4 text-white lg:min-h-screen lg:w-64 lg:px-4 lg:py-6">
       <div className="mb-4 px-2 lg:mb-8">
-        <p className="text-base font-bold tracking-tight sm:text-lg">🛡️ ESCUDO RECONSTRUCCIÓN</p>
+        <p className="text-base font-bold tracking-tight sm:text-lg"><span aria-hidden>🛡️</span> ESCUDO RECONSTRUCCIÓN</p>
         <p className="mt-1 text-xs text-white/70">Control previo. Impacto real.</p>
       </div>
       <div className="mb-4 rounded-md bg-white/10 px-2 py-2 text-xs lg:mb-6">
@@ -64,6 +64,7 @@ export default function Sidebar() {
                 <li key={it.href}>
                   <Link
                     href={it.href}
+                    aria-current={activo ? "page" : undefined}
                     className={`flex w-max items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-sm transition-colors lg:w-full ${
                       activo ? "bg-white text-institucional font-semibold" : "text-white/90 hover:bg-white/10"
                     }`}

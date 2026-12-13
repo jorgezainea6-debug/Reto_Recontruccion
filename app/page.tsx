@@ -2,6 +2,7 @@
 
 import Grafico, { ESTADOS, SERIES } from "@/components/Grafico";
 import { Cargando, Estado, Sintetico, TablaApi } from "@/components/Operacion";
+import { useState } from "react";
 import { ConSesion, useSesion } from "@/components/Sesion";
 import { Encabezado, Kpi, Tarjeta } from "@/components/ui";
 import { cop, numero, useConsulta, valor } from "@/lib/escudo";
@@ -59,6 +60,8 @@ function Panel({ emergencia }: { emergencia: string }) {
           </div>
         </>
       )}
+
+      {puede("COORDINADOR", "REVISOR", "AUDITOR") && <ImpactoMonetario emergencia={emergencia} />}
 
       <Tarjeta titulo="Estado de los rubros (COP)">
         <Cargando cargando={r.cargando} error={r.error} />
@@ -134,5 +137,77 @@ function Panel({ emergencia }: { emergencia: string }) {
         </>
       )}
     </>
+  );
+}
+
+// Impacto monetario de GET /api/impacto (Persona 1). Reglas (docs/impacto_monetario.md y docs/ADENDA_BACKEND.md):
+// las etapas del recorrido son el mismo dinero y no se suman; observado, retenido y bloqueado no son ahorro;
+// el ahorro solo cuenta con evidencia y lo recuperado no existe como proceso (NO_DISPONIBLE).
+type Cifra = { valor: string; n: number };
+type Impacto = {
+  asignado: { vigente: Cifra; con_proveedor_validado: Cifra; en_rubro_aprobado: Cifra };
+  facturado: { validado: Cifra; respaldado_por_recibido_validado: Cifra };
+  pagado: { total: Cifra; con_controles_cumplidos: Cifra; simulado: boolean };
+  control: { observado: Cifra; retenido: Cifra; bloqueado: Cifra };
+  ahorro_efectivo: Cifra & { criterio: string; detalle: { tipo: string; valor: string; evidencia_id: string }[] };
+  recuperado: { valor: string | null; estado: string; motivo: string };
+};
+const TIPO_AHORRO: Record<string, string> = {
+  DOBLE_FACTURACION_EVITADA: "Doble facturación evitada",
+  PAGO_EN_EXCESO_EVITADO: "Pago en exceso evitado",
+  SOBREPRECIO_EVITADO: "Sobreprecio evitado (sobre el límite superior)",
+};
+
+function ImpactoMonetario({ emergencia }: { emergencia: string }) {
+  const { datos: d, cargando, error } = useConsulta<Impacto>(`/impacto?emergencia_id=${emergencia}`);
+  const [consultado] = useState(() => new Date());
+  const cuenta = (c: Cifra, uno: string, varios: string) => `${numero(c.n)} ${c.n === 1 ? uno : varios}`;
+  return (
+    <Tarjeta titulo="Impacto monetario de los controles">
+      <Cargando cargando={cargando} error={error} />
+      {d && <>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Recorrido del gasto</h3>
+            <ul className="space-y-2 text-sm">
+              {([["Asignado vigente", d.asignado.vigente, "asignación", "asignaciones"],
+                ["Facturado validado", d.facturado.validado, "factura", "facturas"],
+                ["Facturado con recibido validado", d.facturado.respaldado_por_recibido_validado, "factura", "facturas"],
+                ["Pagado (simulado)", d.pagado.total, "asignación", "asignaciones"]] as const).map(([k, c, uno, varios]) => {
+                const base = valor(d.asignado.vigente.valor);
+                const pct = base > 0 ? Math.min(100, (valor(c.valor) / base) * 100) : 0;
+                return <li key={k}>
+                  <div className="flex justify-between gap-2"><span>{k} <span className="text-xs text-texto-3">· {cuenta(c, uno, varios)}</span></span>
+                    <span className="font-semibold tabular-nums">{cop(c.valor)}</span></div>
+                  <div className="mt-1 h-2 rounded bg-superficie-2" role="presentation"><div className="h-2 rounded" style={{ width: `${pct}%`, background: SERIES[0] }} /></div>
+                </li>;
+              })}
+            </ul>
+            <p className="mt-2 text-xs text-texto-3">Son etapas sucesivas del mismo dinero: no se suman entre sí. Pagado con todos los controles
+              cumplidos: {cop(d.pagado.con_controles_cumplidos.valor)}.</p>
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Lo que detuvieron los controles</h3>
+            <dl className="grid gap-2 text-sm">
+              {([["Observado (sigue con aviso)", d.control.observado, "Se asignó, pero queda vigilado."],
+                ["Retenido en revisión", d.control.retenido, "Aún sin decisión humana: no es ahorro ni hallazgo."],
+                ["Bloqueado por el motor", d.control.bloqueado, "No se comprometió. No equivale a ahorro: parte pudo corregirse y volver a solicitarse."]] as const).map(([k, c, nota]) => (
+                <div key={k} className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">{k}</dt>
+                  <dd className="font-semibold tabular-nums">{cop(c.valor)} <span className="text-xs font-normal text-texto-3">· {cuenta(c, "obligación", "obligaciones")}</span></dd>
+                  <dd className="text-xs text-texto-3">{nota}</dd></div>))}
+              <div className="rounded-lg border border-borde px-3 py-2"><dt className="text-xs text-texto-2">Ahorro con evidencia</dt>
+                <dd className="font-semibold tabular-nums">{d.ahorro_efectivo.n ? cop(d.ahorro_efectivo.valor) : "Sin ahorro con evidencia"}</dd>
+                {d.ahorro_efectivo.detalle.map(x => <dd key={x.tipo + x.evidencia_id} className="text-xs text-texto-2">{TIPO_AHORRO[x.tipo] ?? x.tipo}: {cop(x.valor)}
+                  <code className="ml-1 text-texto-3">{x.evidencia_id.slice(0, 8)}</code></dd>)}
+                <dd className="text-xs text-texto-3">{d.ahorro_efectivo.criterio}</dd></div>
+              <div className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">Recuperado</dt>
+                <dd className="font-semibold">Sin dato</dd><dd className="text-xs text-texto-3">{d.recuperado.motivo}</dd></div>
+            </dl>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-texto-3">Datos de demostración. Consultado el {consultado.toLocaleString("es-CO")}. Fuente: PostgreSQL transaccional;
+          cada compra, factura o pago cuenta una vez aunque se reintente.</p>
+      </>}
+    </Tarjeta>
   );
 }

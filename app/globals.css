@@ -10,7 +10,7 @@
   --borde: #d9e5e3;
   --texto: #0b0b0b;
   --texto-2: #52514e;
-  --texto-3: #7a7974;
+  --texto-3: #6b6a65; /* ≥ 4.5:1 (WCAG AA) sobre superficie y superficie-2 */
 
   --serie-1: #0d9488;
   --serie-2: #d89a25;
@@ -36,4 +36,30 @@
 body {
   background: var(--superficie);
   color: var(--texto);
+}
+
+/* Accesibilidad (P3-08): foco visible para teclado en todos los controles */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--institucional);
+  outline-offset: 2px;
+}
+
+aside :focus-visible { outline-color: #fff; }
+
+.saltar-contenido {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 50;
+  border-radius: 0.5rem;
+  background: var(--institucional);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.saltar-contenido:focus { top: 0.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
