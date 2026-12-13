@@ -165,6 +165,10 @@ class Aceptacion:
         st, a = self.coord.post("asignaciones", self.compra(1, 3, 6, pid, 20, 230000, actor=0))
         det = a.get("data") or (a.get("error", {}).get("details") or {})
         r.evidencia.append(f"asignación 20 colchonetas × $230.000 con el proveedor nuevo → {st} {det.get('estado') or codigo(a)}")
+        hallazgos = [(h.get("tipo"), "revisión" if h.get("requiere_revision") else "aviso") for h in det.get("hallazgos") or []]
+        if hallazgos or det.get("version_politica"):
+            r.evidencia.append(f"hallazgos {hallazgos} · política {det.get('version_politica')} (P2-04: historial insuficiente "
+                               "dentro del cupo progresivo → aviso, sin revisión)")
         if det.get("estado") == "REVISION":
             # Política de la Fase D: historial insuficiente → revisión humana (no exclusión). El REVISOR decide cada alerta.
             sid = det.get("solicitud_id")

@@ -106,7 +106,7 @@ Resultado: **20/20 criterios** ([aceptacion.md](aceptacion.md)).
 |---|---|---|---|
 | 11 · sobrecosto | Colchoneta a $520.000 | RIESGO_ALTO (el backend lo rotula ATIPICO): +126 % sobre la mediana ($230.134) de 1.172 compras comparables; límite $465.127 | REVISION con alerta `SOBRECOSTO_DETECTADO` |
 | 12 · proveedor atípico | `DEMO-P-16` (perfil atípico) | ALTO (rotulado ATIPICO), percentil 0,9967 | REVISION con alerta `PROVEEDOR_ATIPICO` |
-| 2 y 3 · proveedor nuevo | `DEMO-N-1` sin historial | HISTORIAL_INSUFICIENTE (el modelo propone AVISO) | **No** se excluye: cupo inicial reducido al 50 %, que crece con entregas validadas. Desde la Fase D el motor manda la primera asignación a REVISION (decisión P2-04 en [acuerdo_integracion.md](acuerdo_integracion.md) §10) |
+| 2 y 3 · proveedor nuevo | `DEMO-N-1` sin historial | HISTORIAL_INSUFICIENTE (el modelo propone AVISO) | **No** se excluye: cupo inicial reducido al 50 %, que crece con entregas validadas. Con `motor-integrado-v2` (P2-04) queda como **aviso** y la asignación sigue, porque el riesgo ya lo acota el cupo reducido ([acuerdo_integracion.md](acuerdo_integracion.md) §10) |
 | 9 · asignación válida | Agua 10.000 × $1.500 | NORMAL | ASIGNADA |
 
 Si la API de modelos no responde, el backend marca `origen = NO_EVALUADO` y manda a REVISION: nunca aprueba sin

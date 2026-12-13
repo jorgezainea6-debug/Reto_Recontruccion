@@ -141,6 +141,8 @@ pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + Clic
 - **Criterios de aceptación (adenda §7):**
   `python -m scripts.aceptacion --base http://localhost:3100 --credenciales <.env.local del backend>` ejecuta los 20
   criterios por HTTP contra el backend → [docs/aceptacion.md](docs/aceptacion.md) (20/20).
+- **Preview de Vercel (P2-03):** `python -m scripts.probar_preview --base https://<preview>` valida los modelos y
+  el extractor en el despliegue y mide el arranque en frío (límite 8 s).
 
 ## Documentación (entregables de la adenda)
 

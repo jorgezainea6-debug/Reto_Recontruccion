@@ -45,6 +45,15 @@ CLICKHOUSE_DATABASE=escudo
 **Persona 3** (tableros, consultas o la consola web de ClickHouse): usuario `escudo_lectura`, base `escudo`, puerto
 `8443` (HTTPS).
 
+**Eventos y datos personales (P2-08).** El backend envía cada identificador de usuario como `usuario_huella`
+(HMAC-SHA256 con la sal secreta `EVENTOS_SAL_USUARIOS`); sin sal no envía nada. Verificado en Cloud: 0 `usuario_id`
+en `raw_eventos_outbox` y en `processed_eventos_outbox`. Los 43 eventos actuales son de la demostración (`es_demo`).
+Cuando Persona 1 sincronice desde Neon con la sal oficial, se pueden vaciar con
+`TRUNCATE TABLE escudo.raw_eventos_outbox` y `TRUNCATE TABLE escudo.processed_eventos_outbox`.
+
+**Lectura de PostgreSQL para los indicadores:** el rol `escudo_analitica`
+([sql/neon/001_rol_analitica.sql](../sql/neon/001_rol_analitica.sql)) solo lee las 14 tablas que necesita.
+
 ## Flujo de datos
 
 ```
