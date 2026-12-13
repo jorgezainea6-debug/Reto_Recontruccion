@@ -1,6 +1,8 @@
 # 🛡️ ESCUDO RECONSTRUCCIÓN
 
-> **Backend de Fase A en TypeScript** · Consulta la [configuración de Neon y los contratos de integración](docs/CONTRATOS_INTEGRACION.md) y el [modelo relacional](docs/MODELO_DATOS.md).
+> **¿Llegas nuevo al backend?** Empieza por la [guía del equipo de las fases A y B](docs/GUIA_EQUIPO_FASES_A_B.md).
+>
+> **Backend de las fases A y B en TypeScript** · Consulta la [configuración de Neon y los contratos de integración](docs/CONTRATOS_INTEGRACION.md) y el [modelo relacional](docs/MODELO_DATOS.md).
 > Los comandos `npm run db:*` usan el esquema `escudo` y `.env.local`. Las instrucciones de FastAPI y Docker de este README corresponden al modelo anterior en `public`.
 
 Plataforma GovTech de **control preventivo** para la gestión, protección, distribución y trazabilidad
