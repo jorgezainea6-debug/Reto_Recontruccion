@@ -2,7 +2,7 @@
 
 Las pruebas con ClickHouse usan el servidor local (docker compose --profile analitica) y una base temporal;
 se omiten si no responde. Variables: CLICKHOUSE_TEST_HOST/PORT/USER/PASSWORD (por defecto localhost:8123,
-default, CLICKHOUSE_PASSWORD)."""
+default, escudo_local). Nunca usa las credenciales reales (CLICKHOUSE_*)."""
 
 import json
 import os
@@ -63,7 +63,7 @@ def ch():
         c = clickhouse_connect.get_client(
             host=os.getenv("CLICKHOUSE_TEST_HOST", "localhost"), port=int(os.getenv("CLICKHOUSE_TEST_PORT", "8123")),
             username=os.getenv("CLICKHOUSE_TEST_USER", "default"),
-            password=os.getenv("CLICKHOUSE_TEST_PASSWORD", os.getenv("CLICKHOUSE_PASSWORD", "escudo_local")))
+            password=os.getenv("CLICKHOUSE_TEST_PASSWORD", "escudo_local"))  # nunca credenciales reales
         c.command("SELECT 1")
     except Exception as e:  # noqa: BLE001
         pytest.skip(f"ClickHouse local no disponible: {e}")

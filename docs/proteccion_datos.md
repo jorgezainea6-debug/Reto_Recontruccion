@@ -102,5 +102,6 @@ La supresión de datos personales **no** borra registros contables ni de auditor
    la cuenta.
 4. **Registrar la base.** Inscribir la base en el Registro Nacional de Bases de Datos de la SIC si el operador está
    obligado.
-5. **Separar roles en ClickHouse.** Lectura de tableros solo sobre `results_*` y `processed_dim_*`; las tablas
-   `raw_*`, incluida `raw_eventos_outbox`, solo para el rol técnico.
+5. ~~Separar roles en ClickHouse~~ **Hecho** (2026-12-13). Hay tres usuarios con permisos mínimos y
+   `escudo_lectura` recibe `ACCESS_DENIED` sobre `raw_eventos_outbox`. Detalle en [clickhouse.md](clickhouse.md) y
+   [003_usuarios.sql](../sql/clickhouse/003_usuarios.sql).

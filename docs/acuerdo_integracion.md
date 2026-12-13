@@ -310,5 +310,8 @@ El cupo sube de $10 M a $14,6 M tras la entrega. La prueba de aceptación ya hac
 | P2-04 | **Pendiente de decisión del equipo.** La regla «historial insuficiente → REVISION» es coherente con la adenda §2: revisar no es excluir, y el cupo reducido limita la exposición. Pero en datos reales 10.572 de 12.447 proveedores no tienen historial, así que casi todo proveedor local pasaría por revisión. Propuesta de Persona 2 para producción: AVISO si el proveedor está VALIDADO documentalmente y la solicitud cabe en su cupo reducido; REVISION en otro caso |
 | P2-05 | Mapeo confirmado: ATENCION y MEDIO → AVISO; RIESGO_ALTO, CRITICO, ALTO y EVIDENCIA_INSUFICIENTE → REVISION (`config/policies.json`) |
 | P2-08 | La copia analítica ya está minimizada. Sigue pendiente quitar `usuario_id` en `raw_eventos_outbox` o ponerle TTL de 90 días |
-| P2-01, P2-03, P2-06, P2-09, P2-10 | Siguen abiertos. P2-06: el parquet contiene NIT y nombres reales y no se versiona; se regenera con `python -m scripts.entrenar_modelos` |
+| P2-01 | **Hecho.** ClickHouse Cloud configurado y cargado, con los usuarios `escudo_carga`, `escudo_backend` y `escudo_lectura` ([clickhouse.md](clickhouse.md)). El host y las contraseñas se entregan por privado |
+| P2-10 | **Hecho.** Consultas para tableros y video en [clickhouse.md](clickhouse.md), probadas en Cloud con `escudo_lectura` |
+| P2-09 | «Servicios de transporte» no tiene precios unitarios comparables en TVEC: siempre EVIDENCIA_INSUFICIENTE (documentado en `config/homologacion_productos.json`) |
+| P2-03, P2-06 | Siguen abiertos. P2-06: el parquet contiene NIT y nombres reales y no se versiona; se regenera con `python -m scripts.entrenar_modelos` |
 
