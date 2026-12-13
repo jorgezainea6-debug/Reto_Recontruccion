@@ -1,0 +1,7 @@
+# Dependencias de la API (lo que Vercel instala en la función Python).
+# Mantener LIVIANO: la función tiene límite de tamaño. Nada de pandas/sklearn aquí.
+fastapi>=0.115
+SQLAlchemy>=2.0
+psycopg[binary]>=3.1
+clickhouse-connect>=0.7
+python-dotenv>=1.0

@@ -1,0 +1,39 @@
+# --- Node / Next.js ---
+/node_modules
+/.next/
+/out/
+/build
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# --- Vercel ---
+.vercel
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# --- Secretos ---
+.env
+.env*.local
+!.env.example
+*.pem
+
+# --- Datos y modelos pesados (solo se versiona la estructura) ---
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+modelos_entrenados/*.joblib
+
+# --- Editor / SO ---
+.vscode/
+.idea/
+.DS_Store
+.ipynb_checkpoints/
