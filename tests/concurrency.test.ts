@@ -156,7 +156,7 @@ describe.skipIf(!url)("Transacciones concurrentes en escudo_test",()=>{
       const result=await reserve({...c,correlation},first);
       expect(result.estado).toBe("ASIGNADA");
       const events=await db.query("SELECT 1 FROM escudo.outbox WHERE payload->>'correlation_id'=$1",[correlation]);
-      expect(events.rowCount).toBe(2);
+      expect(events.rowCount).toBe(3); // SOLICITUD_EVALUADA, MODELO_EVALUADO y ASIGNACION_CREADA (Fase C)
       await db.query("SELECT 1/0");
     },pool)).rejects.toMatchObject({code:"22012"});
     const {rows:[r]}=await pool.query(`SELECT

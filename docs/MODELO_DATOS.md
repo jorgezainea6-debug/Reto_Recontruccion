@@ -1,4 +1,4 @@
-# Modelo transaccional de ESCUDO · Fases A y B
+# Modelo transaccional de ESCUDO · Fases A, B y C
 
 Las 21 tablas del dominio de la Fase A y las 3 tablas de soporte del motor de la Fase B viven en el esquema PostgreSQL `escudo`. La tabla técnica `schema_migrations` registra la versión. Los cambios de la Fase B se resumen en [Cambios de la Fase B](#cambios-de-la-fase-b-migraciones-002-y-003). El esquema `public` pertenece al modelo anterior usado por FastAPI. La [migración inicial](../database/migrations/001_initial.sql) define el detalle ejecutable y los [contratos](CONTRATOS_INTEGRACION.md) explican cómo consumirlo.
 
@@ -530,3 +530,62 @@ Qué aporte respalda cada asignación y por cuánto. `liberado` acumula lo devue
 - `FK (emergencia_id, actor_id, aporte_id) → aportes(emergencia_id, actor_id, id)`
 - `PK (asignacion_id, aporte_id)`
 - Índice `respaldo_aporte (aporte_id)`
+
+## Cambios de la Fase C (migraciones 004, 005 y 006)
+
+Ambas migraciones solo agregan tablas, columnas anulables o con valor por defecto, restricciones e índices. No modifican ni borran filas. Las filas heredadas del seed cumplen todas las restricciones nuevas.
+
+| Migración | Contenido |
+|---|---|
+| `004_document_control.sql` | Tabla `documentos`. Columnas documentales en `facturas`, `recibidos`, `pagos` y `alertas`. Unicidad por emisor + número y por constancia normalizada. Control dual. Solo pagos simulados. |
+| `005_review_engine.sql` | Revisiones vinculadas a la solicitud, a la evidencia y a la huella de datos. Una decisión final por alerta. |
+| `006_outbox_consumer.sql` | Arriendo del consumidor en `outbox` (`lease_token`, `lease_hasta`, `consumidor`) e índice `outbox_reclamables`. Reactivación en `aportes` (`reactivado_por`, `reactivaciones ≥ 0`). |
+
+### `documentos` (nueva)
+
+| Columna | Tipo | Regla |
+|---|---|---|
+| `id` | uuid PK | |
+| `emergencia_id` | uuid FK | `UNIQUE (emergencia_id, id)` para FK compuestas |
+| `actor_id` | uuid FK | Actor dueño de la asignación; controla el acceso |
+| `nombre_archivo` | text | 1 a 200 caracteres |
+| `tipo_mime` | text | `application/pdf`, `image/png`, `image/jpeg` o `application/xml` |
+| `tamano_bytes` | integer | 1 a 2.097.152; igual a `octet_length(contenido)` |
+| `hash_sha256` | text | 64 hex, **UNIQUE** global |
+| `contenido` | bytea | Bytes del soporte. Nunca se copia a auditoría ni a eventos. |
+| `tipo_documento` | text | `FACTURA` o `RECIBIDO` |
+| `usuario_registro_id` | uuid FK | Usuario de la sesión |
+| `es_demo`, `created_at` | | |
+
+### Columnas nuevas
+
+| Tabla | Columnas | Restricciones |
+|---|---|---|
+| `facturas` | `documento_id` (UNIQUE, FK compuesta con la emergencia), `nit_emisor` (normalizado `^[0-9A-Z]{3,20}$`), `producto_id`, `usuario_registro_id`, `usuario_validacion_id`, `observaciones jsonb` | `facturas_control_dual` (quien valida ≠ quien registra). Índice único `facturas_emisor_numero (nit_emisor, número normalizado)`. Se mantienen `UNIQUE (cufe)`, `UNIQUE (hash_sha256)` y `facturas_numero`. |
+| `recibidos` | `documento_id` (UNIQUE), `municipio_id`, `responsable`, `usuario_validacion_id`, `fecha_validacion`, `observaciones` | `recibidos_control_dual`. Índice único `recibidos_constancia` sobre el número normalizado. |
+| `pagos` | `usuario_id`, `evidencia jsonb` (cálculo del disponible) | `pagos_simulados CHECK (es_simulado)` |
+| `alertas` | `bloquea_pago boolean` (por defecto false) | Índices `alertas_solicitud` y `alertas_tipo` |
+| `outbox` | `lease_token uuid`, `lease_hasta timestamptz`, `consumidor text` | Índice parcial `outbox_reclamables (created_at)` para estados distintos de PROCESADO |
+| `aportes` | `reactivado_por` (FK a usuarios), `reactivaciones integer` (por defecto 0) | `CHECK (reactivaciones >= 0)` |
+| `revisiones` | `solicitud_id`, `evidencia_evaluada`, `huella_datos`, `version_politica`, `version_modelo` | `revisiones_decision` (APROBAR, RECHAZAR o SOLICITAR_ACLARACION). Índice único `revisiones_decision_final (alerta_id)` para APROBAR y RECHAZAR. |
+
+Las filas heredadas tienen `documento_id` nulo y se muestran como `LEGADO_DEMO_SIN_BINARIO`.
+
+### Estados
+
+| Entidad | Estados usados en la Fase C |
+|---|---|
+| Factura | `PENDIENTE` → `VALIDADA` o `RECHAZADA`. Las bloqueadas no se insertan; quedan en `intentos_bloqueados`. |
+| Recibido | `PENDIENTE` → `VALIDADO` o `RECHAZADO` |
+| Pago | `CONFIRMADO` (simulado) |
+| Solicitud | `BLOQUEADA`, `REVISION`, `ASIGNADA`, `RECHAZADA` (rechazo en revisión). Una solicitud aprobada pero sin saldo al revalidar pasa a `BLOQUEADA`. |
+| Alerta | `ABIERTA` → `EN_REVISION` (aclaración) → `CERRADA` |
+| Aporte | Además de la Fase B: `RECHAZADO` o `RETIRADO` → `PROMETIDO` (reactivación) |
+| Evento outbox | `PENDIENTE` → `PROCESADO`, o `ERROR` → reintento → `PROCESADO`. Tras `maxIntentos` (8) queda en `ERROR`. |
+
+### Estado tras la Fase C
+
+| Base | Migraciones |
+|---|---|
+| `escudo_test` y `escudo_dev` (locales) | 001 a 006 |
+| Neon development | 001 a 003. **004, 005 y 006 pendientes:** la aplicación automática fue bloqueada por el control de permisos y requiere aprobación explícita. |

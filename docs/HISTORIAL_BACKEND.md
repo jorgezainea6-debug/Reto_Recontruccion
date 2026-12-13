@@ -1,4 +1,4 @@
-# Historial del backend · Fases A y B
+# Historial del backend · Fases A, B y C
 
 Registro cronológico de lo que se construyó, se ejecutó y se verificó en el backend transaccional (Persona 1). Sirve para saber en qué estado quedó cada base de datos y qué comprobaciones respaldan cada entrega. Para empezar a trabajar lee primero la [guía del equipo](GUIA_EQUIPO_FASES_A_B.md).
 
@@ -7,11 +7,11 @@ Registro cronológico de lo que se construyó, se ejecutó y se verificó en el 
 | Elemento | Estado |
 |---|---|
 | Rama de trabajo | `Backper1` (rama oficial de Persona 1) |
-| Migraciones | 001, 002 y 003, aplicadas en Neon **development** |
+| Migraciones | 001 a 003 en Neon **development**. 004, 005 y 006 (Fase C) solo en las bases locales, pendientes de aplicarse en Neon. |
 | Producción de Neon | Sin cambios |
-| Pruebas | 76/76 contra PostgreSQL local aislado (`escudo_test`) |
+| Pruebas | 126/126 contra PostgreSQL local aislado (`escudo_test`) |
 | `typecheck`, `lint` y `build` | Sin errores |
-| ClickHouse | No conectado (`NOT_CONFIGURED`). El motor funciona sin él. |
+| ClickHouse | No conectado (`NOT_CONFIGURED`). El motor funciona sin él; `npm run sync:events` queda listo para cuando se configure. |
 | Cuadre de la emergencia demo | 1.000 M de presupuesto, 720 M asignados, 280 M de saldo global y 230 M disponibles para operar |
 
 ## Commits
@@ -102,21 +102,51 @@ La rama `frontend` no comparte historia con las demás y guarda el proyecto dent
 
 Esa rama todavía **no incluye** el commit `ae54845` y no se ha publicado. Antes de publicarla hay que traerle los cambios de `Backper1` y decidir con el equipo cómo llega a `main`.
 
+## Fase C: control documental, modelos, revisión, outbox, necesidades y reactivación (13/12/2026)
+
+Trabajo hecho en `Backper1`.
+
+- **Migración 004** `004_document_control.sql`: soportes en `documentos`, columnas documentales, unicidades y control dual.
+- **Migración 005** `005_review_engine.sql`: revisiones vinculadas a la solicitud y a la huella de datos.
+- **Migración 006** `006_outbox_consumer.sql`: arriendos del consumidor del outbox y contador de reactivaciones de aportes.
+- **Servicios nuevos:**
+  - `documentos`, `documental`, `facturas`, `recibidos`, `conciliacion` y `pagos`.
+  - `motor`, `proveedores` y `revisiones`.
+  - Integraciones `dian`, `rues` y `ml`, todas simuladas o adaptadas y etiquetadas.
+- **Rutas nuevas (16):** `facturas` (y `/evaluar`, `/validar`), `recibidos` (y `/validar`), `conciliacion`, `pagos` (y `/evaluar`), `documentos/[id]`, `proveedores` (y `/validar`), `alertas`, `revisiones`, `necesidades`, `dashboard` y `aportes/reactivar`.
+- **C6:** consumidor `npm run sync:events` (`src/server/sync/`) con arriendos `SKIP LOCKED`, reintentos con espera y tabla `eventos_outbox` en ClickHouse deduplicada por `event_id`.
+- **C7:** cobertura por necesidad (asignada vigente y recibida validada) y tablero agregado por factura.
+- **C8:** reactivación de aportes RECHAZADO o RETIRADO a PROMETIDO, con soporte nuevo y nueva verificación.
+- **Rutas actualizadas:** `asignaciones` y `asignaciones/evaluar`, que ahora consultan los modelos antes del bloqueo sin cambiar su entrada.
+- **Capa HTTP:**
+  - Cuerpos de 3 MB solo en los endpoints con soporte.
+  - Bloqueos documentales como 409 después del commit.
+  - Gancho `prepare` previo a la transacción.
+  - Descarga privada de documentos.
+- **Eventos:** todos los eventos llevan `fecha` y hay 18 tipos nuevos.
+- **Pruebas:** 50 nuevas. En la Fase B se ajustaron tres aserciones: `controles_estadisticos` pasa de `NO_EVALUADOS` a `SIMULADOS` y cada reserva emite un evento más, `MODELO_EVALUADO`.
+- **Verificación:**
+  - 126/126 pruebas; `typecheck`, `lint` y `build` sin errores.
+  - Demo HTTP completa en `escudo_dev`, pasos 1–16, más necesidades, tablero y reactivación (ver [API.md](API.md)).
+  - `sync:events` en `escudo_dev` con destino de archivo local: 27 eventos procesados; la segunda ejecución no reenvió nada. Sin ClickHouse configurado termina con error y no modifica el outbox.
+  - `db:verify` en `escudo_test` antes de las pruebas de la Fase C: «Integridad verificada».
+- **Pendiente:**
+  - Conexión real con el servicio de Persona 2 (falta la URL).
+  - Aplicar 004, 005 y 006 en Neon development y verificar allí el cuadre.
+  - Configurar ClickHouse y ejecutar `sync:events` contra Neon development.
+
 ## Bases de datos
 
 | Base | Uso | Migraciones | Escrituras de prueba |
 |---|---|---|---|
-| Neon `escudo`, rama development | Integración compartida del equipo | 001, 002 y 003 | No. Solo migraciones autorizadas y verificaciones de lectura. |
+| Neon `escudo`, rama development | Integración compartida del equipo | 001, 002 y 003 (004, 005 y 006 pendientes) | No. Solo migraciones autorizadas y verificaciones de lectura. |
 | Neon, rama de producción | — | Sin cambios | No |
-| Local `escudo_test` (puerto 5433) | Pruebas automatizadas | 001, 002 y 003 | Sí. Cada caso se revierte; las pruebas de concurrencia crean emergencias de prueba propias. |
-| Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001, 002 y 003 | Sí. Base desechable. |
+| Local `escudo_test` (puerto 5433) | Pruebas automatizadas | 001 a 006 | Sí. Cada caso se revierte; las pruebas de concurrencia crean emergencias de prueba propias. |
+| Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001 a 006. Contiene las operaciones de la demo de la Fase C. | Sí. Base desechable. |
 
-## Pendientes para la Fase C y siguientes
+## Pendientes para las fases siguientes
 
-- Facturas, recibidos y pagos con el mismo bloqueo por emergencia, y ajuste documental para cancelar asignaciones con obligaciones.
-- Conexión de los modelos de Persona 2 (`evaluar_precio` y `evaluar_proveedor`) antes de tomar el bloqueo, con mapeo de productos, municipios y proveedores.
-- Revisión humana de alertas y de solicitudes en REVISION.
-- Reactivación autorizada y auditada de aportes RECHAZADO o RETIRADO.
-- Tope por demanda pendiente de cada necesidad.
-- Consumidor del outbox hacia ClickHouse.
+- Ajuste documental para cancelar asignaciones que ya tienen facturas o pagos.
+- Tope por demanda pendiente de cada necesidad dentro del motor (hoy la sobrecobertura solo envía a revisión).
+- Pruebas de las pantallas de frontend sobre las rutas de la Fase C.
 - Roles SQL de mínimo privilegio y un proveedor de identidad real antes de producción.

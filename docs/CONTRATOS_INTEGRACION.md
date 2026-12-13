@@ -144,8 +144,49 @@ Cuando `SOLICITUD_EVALUADA` proviene de `POST /api/asignaciones/evaluar` (evalua
 Para la integración con ClickHouse:
 
 - `producto_id`, `municipio_id`, `precio_unitario` y `proveedor_id` alcanzan para cruzar con cuantiles e IQR de precios y con las señales de proveedor.
-- Los campos `controles_estadisticos` y `riesgo_integral` siempre traen `NO_EVALUADO(S)`. Persona 2 deberá definir cómo devolver el resultado sin modificar saldos. Se propone un endpoint o una tabla de resultados que el motor lea **antes** de tomar el bloqueo de la emergencia.
+- Desde la Fase C, `controles_estadisticos` vale `EVALUADOS`, `SIMULADOS` o `NO_DISPONIBLES`, y los modelos se consultan antes del bloqueo. Ver [INTEGRACION_ML.md](INTEGRACION_ML.md).
 - Nunca llames a ClickHouse dentro de una transacción con bloqueo financiero.
+
+## Eventos outbox (Fase C)
+
+Desde la Fase C todo payload incluye `fecha` (ISO 8601, momento de emisión). Los eventos documentales y de revisión siguen un mismo contrato: `solicitud_id`, `asignacion_id`, `actor_id`, `proveedor_id`, `producto_id`, `rubro_id`, `municipio_id`, `necesidad_id`, `factura_id`, `cantidad`, `unidad`, `monto`, `resultado_inicial`, `resultado_final`, `motivo`, `version_modelo` y `version_politica`. A eso se suman `event_id` (columna), `correlation_id`, `emergencia_id`, `fecha` y `es_demo`.
+
+No se incluyen el departamento ni el tamaño del proveedor, porque en el seed son ficticios. Nunca viajan secretos ni el contenido de los soportes: solo su hash.
+
+| Tipo | Cuándo |
+|---|---|
+| `FACTURA_REGISTRADA`, `FACTURA_VALIDADA`, `FACTURA_RECHAZADA` | Ciclo de la factura |
+| `FACTURA_BLOQUEADA`, `FACTURA_DUPLICADA_DETECTADA` | Intento rechazado (`entidad: intentos_bloqueados`) |
+| `RECIBIDO_REGISTRADO`, `RECIBIDO_VALIDADO`, `RECIBIDO_RECHAZADO`, `RECIBIDO_BLOQUEADO` | Constancias |
+| `PAGO_SIMULADO`, `PAGO_BLOQUEADO` | Pagos (`pago_id` en el simulado) |
+| `MODELO_EVALUADO` | Señales de los modelos al reservar o al validar un proveedor. Incluye `origen_precio` y `origen_proveedor`. |
+| `SOLICITUD_EN_REVISION` | Solicitud retenida por hallazgos |
+| `REVISION_APROBADA`, `REVISION_RECHAZADA`, `REVISION_REGISTRADA` | Decisiones humanas (`alerta_id`) |
+| `PROVEEDOR_INSCRITO`, `PROVEEDOR_VALIDADO`, `PROVEEDOR_INHABILITADO` | Proveedores |
+
+Evento real `PAGO_SIMULADO` de `escudo_dev`:
+
+```json
+{ "version": 1, "es_demo": true, "fecha": "2026-12-13T…Z", "emergencia_id": "dd1d192d-…",
+  "solicitud_id": "dafb41ef-…", "asignacion_id": "e06a703f-…", "factura_id": "fe79d39c-…", "pago_id": "475c69fb-…",
+  "actor_id": "7d0008ba-…", "proveedor_id": "b40c82ff-…", "producto_id": "eac99915-…", "rubro_id": "12b02cf1-…",
+  "municipio_id": "D0001", "necesidad_id": null, "unidad": "botella", "monto": "10000000.00",
+  "resultado_inicial": "SOLICITADO", "resultado_final": "CONFIRMADO_SIMULADO", "motivo": null,
+  "version_modelo": null, "version_politica": "control-documental-v1" }
+```
+
+Para analítica: cuenta facturado, recibido y pagado a partir de eventos distintos, y deduplica por `event_id`. Un `PAGO_SIMULADO` no cambia lo asignado. `APORTE_REACTIVADO` (C8) devuelve un aporte a `PROMETIDO`; no suma fondos hasta un nuevo `APORTE_HABILITADO`.
+
+### Consumidor hacia ClickHouse (C6)
+
+`npm run sync:events` lee el outbox y envía los eventos a la tabla `eventos_outbox` de ClickHouse ([DDL](../database/clickhouse/eventos_outbox.sql)). La crea si no existe.
+
+- **Entrega «al menos una vez».** La tabla es `ReplacingMergeTree` ordenada por `event_id`: consulta con `FINAL` o con `argMax`/`uniqExact(event_id)` para no contar duplicados.
+- **Columnas:** `event_id`, `tipo_evento`, `entidad`, `entidad_id`, `emergencia_id`, `payload` (JSON en texto), `creado_en` y `recibido_en`.
+- **Arriendos.** Cada lote se reclama con `FOR UPDATE SKIP LOCKED` y un arriendo de 60 s: dos consumidores no envían el mismo lote a la vez. No hay transacción abierta mientras se llama a ClickHouse.
+- **Reintentos.** Un evento solo pasa a `PROCESADO` después de que el destino confirma. Si falla, queda en `ERROR` con `ultimo_error` y espera 30 s × intentos. Tras 8 intentos se detiene y queda para revisión manual.
+- **Sin ClickHouse configurado** el comando termina con error y no toca el outbox. Solo en bases locales se admite `--archivo=<ruta.jsonl>` para pruebas.
+- **Variables:** `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DATABASE`, y opcionalmente `SYNC_LOTE` (100) y `SYNC_MAX_LOTES` (20).
 
 ## Referencia inicial en millones de COP
 

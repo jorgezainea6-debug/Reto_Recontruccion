@@ -13,6 +13,7 @@
     "db:seed": "tsx --conditions=react-server database/seed.ts",
     "db:check": "tsx --conditions=react-server scripts/check-db.ts",
     "db:verify": "tsx --conditions=react-server scripts/verify-seed.ts",
+    "sync:events": "tsx --conditions=react-server scripts/sync-events.ts",
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit"
   },

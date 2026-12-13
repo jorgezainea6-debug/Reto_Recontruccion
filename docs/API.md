@@ -1,4 +1,4 @@
-# API de ESCUDO · Fase B
+# API de ESCUDO · Fases B y C
 
 Rutas App Router con runtime Node.js, en el mismo origen que el frontend. Las fórmulas y reglas están en [MOTOR_PRESUPUESTAL.md](MOTOR_PRESUPUESTAL.md).
 
@@ -20,10 +20,10 @@ Rutas App Router con runtime Node.js, en el mismo origen que el frontend. Las f�
 | 200 | Operación ejecutada. Incluye evaluaciones con `estado: "BLOQUEADA"`. |
 | 400 | `JSON_INVALIDO`, `JSON_REQUERIDO` |
 | 401 | `SESION_INVALIDA`, `CREDENCIAL_INVALIDA` |
-| 403 | `ACCESO_DENEGADO`, `ACTOR_NO_AUTORIZADO`, `ORIGEN_INVALIDO`, `DESTINO_NO_AUTORIZADO`, `DEMO_DESACTIVADA` |
-| 404 | `EMERGENCIA_NO_ENCONTRADA`, `APORTE_NO_ENCONTRADO`, `ASIGNACION_NO_ENCONTRADA`, `RELACION_INVALIDA` (emergencia inexistente) |
-| 409 | Conflictos de negocio: `RESERVA_RECHAZADA`, `CLAVE_REUTILIZADA`, `CONFLICTO_CONCURRENCIA`, `CONFLICTO_INTEGRIDAD`, `TRANSICION_INVALIDA`, `SOPORTE_REQUERIDO`, `RETIRO_INVALIDO`, `RETIRO_COMPROMETE_OBLIGACIONES`, `PORCENTAJE_EXCESIVO`, `PISO_MINIMO`, `PRESUPUESTO_INSUFICIENTE`, `SIMULACION_DESACTUALIZADA`, `REASIGNACION_INVALIDA`, `SIN_CAMBIOS`, `CANCELACION_INVALIDA`, `OBLIGACION_DOCUMENTAL`, `RESPALDO_INCONSISTENTE`, `EMERGENCIA_INACTIVA` |
-| 422 | `ENTRADA_INVALIDA` (con `details.campos`), `CONJUNTO_INVALIDO`, `RESTRICCION_FINANCIACION` |
+| 403 | `ACCESO_DENEGADO`, `CONTROL_DUAL`, `ACTOR_NO_AUTORIZADO`, `ORIGEN_INVALIDO`, `DESTINO_NO_AUTORIZADO`, `DEMO_DESACTIVADA` |
+| 404 | `EMERGENCIA_NO_ENCONTRADA`, `APORTE_NO_ENCONTRADO`, `ASIGNACION_NO_ENCONTRADA`, `RELACION_INVALIDA` (emergencia inexistente). Fase C: `FACTURA_NO_ENCONTRADA`, `RECIBIDO_NO_ENCONTRADO`, `DOCUMENTO_NO_ENCONTRADO`, `ALERTA_NO_ENCONTRADA`, `PROVEEDOR_NO_ENCONTRADO` |
+| 409 | Conflictos de negocio: `RESERVA_RECHAZADA`, `CLAVE_REUTILIZADA`, `CONFLICTO_CONCURRENCIA`, `CONFLICTO_INTEGRIDAD`, `TRANSICION_INVALIDA`, `SOPORTE_REQUERIDO`, `RETIRO_INVALIDO`, `RETIRO_COMPROMETE_OBLIGACIONES`, `PORCENTAJE_EXCESIVO`, `PISO_MINIMO`, `PRESUPUESTO_INSUFICIENTE`, `SIMULACION_DESACTUALIZADA`, `REASIGNACION_INVALIDA`, `SIN_CAMBIOS`, `CANCELACION_INVALIDA`, `OBLIGACION_DOCUMENTAL`, `RESPALDO_INCONSISTENTE`, `EMERGENCIA_INACTIVA`. Fase C: `FACTURA_BLOQUEADA`, `FACTURA_DUPLICADA`, `FACTURA_NO_VALIDABLE`, `RECIBIDO_BLOQUEADO`, `RECIBIDO_DUPLICADO`, `RECIBIDO_NO_VALIDABLE`, `PAGO_BLOQUEADO`, `APROBACION_INVALIDADA`, `ALERTA_CERRADA`, `PROVEEDOR_NO_VALIDABLE`, `PROVEEDOR_YA_INSCRITO`, `PROVEEDOR_NO_DEMO`, `DOCUMENTO_ALTERADO` |
+| 422 | `ENTRADA_INVALIDA` (con `details.campos`), `CONJUNTO_INVALIDO`, `RESTRICCION_FINANCIACION`, `SOPORTE_INVALIDO` |
 | 503 | `SERVICIO_NO_DISPONIBLE`, `MIGRACION_PENDIENTE`, `SESION_NO_CONFIGURADA`, `DEMO_NO_CONFIGURADA` |
 
 Los errores no exponen SQL, trazas ni datos internos.
@@ -276,3 +276,86 @@ async function consultar(credencial: string, emergenciaId: string) {
   }));
 }
 ```
+
+## Fase C: control documental, modelos y revisión
+
+Reglas en [CONTROL_DOCUMENTAL.md](CONTROL_DOCUMENTAL.md) e [INTEGRACION_ML.md](INTEGRACION_ML.md). Requiere las migraciones 004, 005 y 006.
+
+| Método y ruta | Roles | Entrada | `data` |
+|---|---|---|---|
+| GET /api/proveedores | Todos (ACTOR: si participa) | `emergencia_id, limite?, desplazamiento?` | Inscripciones con cupo, RUES simulado y señal del modelo |
+| POST /api/proveedores | COORDINADOR | `emergencia_id, nit, razon_social, fecha_constitucion, actividad_economica, departamento, municipio, tamano (MICRO\|PEQUENA\|MEDIANA\|GRANDE), cupo_solicitado` | `{ inscripcion (PENDIENTE), proveedor_id }` |
+| POST /api/proveedores/validar | REVISOR, COORDINADOR (no quien inscribió) | `emergencia_id, proveedor_id, rut_validado, beneficiarios_finales_verificados, cupo_autorizado` | `{ inscripcion, rues, modelo, cupo_reducido }` |
+| GET /api/facturas | Todos (ACTOR: propias) | `emergencia_id, asignacion_id?, limite?, desplazamiento?` | Facturas sin binario, con `soporte` |
+| POST /api/facturas | ACTOR propietario, COORDINADOR | `emergencia_id, asignacion_id, nit_emisor, numero, cufe (96 hex), producto_id, cantidad, precio_unitario, fecha_factura, soporte` | `{ factura, estado (PENDIENTE_VALIDACION\|REVISION), observaciones, validacion_dian }` o 409 |
+| POST /api/facturas/evaluar | ACTOR, COORDINADOR | Lo mismo, sin clave ni justificación | Vista previa: `estado (REGISTRABLE\|REVISION\|BLOQUEADA\|DUPLICADA)`. No escribe. |
+| POST /api/facturas/validar | REVISOR, COORDINADOR (no quien registró) | `emergencia_id, factura_id, decision (APROBAR\|RECHAZAR)` | `{ factura }` o `409 FACTURA_NO_VALIDABLE` |
+| GET /api/recibidos | Todos (ACTOR: propios) | `emergencia_id, asignacion_id?, factura_id?, limite?, desplazamiento?` | Constancias |
+| POST /api/recibidos | ACTOR propietario, COORDINADOR | `emergencia_id, factura_id, numero_constancia, cantidad_recibida, fecha_recibido, municipio_id, producto_id, responsable, soporte` | `{ recibido, estado, alcance }` o 409 |
+| POST /api/recibidos/validar | REVISOR, COORDINADOR (no quien registró) | `emergencia_id, recibido_id, decision` | `{ recibido, alcance }` |
+| GET /api/conciliacion | Todos (ACTOR: propias) | `emergencia_id, asignacion_id?, limite?, desplazamiento?` | Una fila por asignación (campos abajo) |
+| GET /api/pagos | Todos (ACTOR: propios) | `emergencia_id, asignacion_id?, factura_id?, limite?, desplazamiento?` | Pagos simulados |
+| POST /api/pagos | COORDINADOR | `emergencia_id, factura_id, monto` | `{ pago, conciliacion }` o `409 PAGO_BLOQUEADO` |
+| POST /api/pagos/evaluar | COORDINADOR, REVISOR, AUDITOR | `emergencia_id, factura_id, monto` | `{ estado (HABILITADO\|BLOQUEADO), motivos, calculo }`. No escribe. |
+| GET /api/documentos/{id} | COORDINADOR, REVISOR, AUDITOR, ACTOR dueño | — | Archivo adjunto con cabecera `X-Documento-Sha256` |
+| GET /api/alertas | Todos (ACTOR: de sus solicitudes) | `emergencia_id, estado?, tipo?, solicitud_id?, limite?, desplazamiento?` | Alertas con `requiere_revision`, `bloquea_pago`, `detalle` |
+| GET /api/revisiones | COORDINADOR, REVISOR, AUDITOR | `emergencia_id, alerta_id?, solicitud_id?, limite?, desplazamiento?` | `alerta_id, solicitud_id, usuario_revisor, decision, justificacion, evidencia_evaluada, fecha, version_politica, version_modelo` |
+| POST /api/revisiones | REVISOR, COORDINADOR (no quien creó la solicitud) | `emergencia_id, alerta_id, decision (APROBAR\|RECHAZAR\|SOLICITAR_ACLARACION)` | Revisión; con la última aprobación, la asignación o `409 RESERVA_RECHAZADA` |
+| GET /api/necesidades | Todos | `emergencia_id, municipio_id?, producto_id?, rubro_id?, estado? (SIN_COBERTURA\|PARCIAL\|CUBIERTA\|SOBRECOBERTURA), limite?, desplazamiento?` | Cobertura por necesidad (campos abajo) |
+| GET /api/dashboard | COORDINADOR, REVISOR, AUDITOR | `emergencia_id` | `presupuesto, rubros, ejecucion_documental, solicitudes, alertas, cola_revision, necesidades, outbox` |
+| POST /api/aportes/reactivar | COORDINADOR | `emergencia_id, aporte_id, referencia_soporte` (distinta de la anterior) | Aporte en `PROMETIDO` con `reactivaciones` + 1, o `409 TRANSICION_INVALIDA` / `SOPORTE_REQUERIDO` |
+
+Todas las escrituras requieren `clave_idempotencia` y `justificacion`.
+
+- **`soporte`:** `{ "nombre_archivo", "tipo_mime" (application/pdf | image/png | image/jpeg | application/xml), "contenido_base64" }`, con 2 MB como máximo. Solo los POST de facturas y recibidos aceptan cuerpos de hasta 3 MB.
+- **Bloqueos documentales:** responden 409 con el código del bloqueo y `details: { estado: "BLOQUEADA", motivos, operacion_id }`. La evidencia ya está confirmada.
+- **`POST /api/asignaciones` y `/evaluar`:** mantienen la entrada de la Fase B. La respuesta suma `resultado_inicial`, `hallazgos`, `modelos`, `territorial`, `huella_datos`, `version_modelo` y `version_politica`. `controles_estadisticos` toma los valores `EVALUADOS` (REAL), `SIMULADOS` (fixtures) o `NO_DISPONIBLES`. `riesgo_integral` toma `BAJO`, `AVISO` o `REVISION`.
+
+Motivos de bloqueo de factura: `ASIGNACION_NO_VIGENTE`, `PROVEEDOR_NO_AUTORIZADO`, `NIT_EMISOR_DISTINTO`, `PRODUCTO_DISTINTO`, `FECHA_INVALIDA`, `MONTO_INVALIDO`, `CANTIDAD_EXCEDIDA`, `MONTO_EXCEDIDO`, `DIAN_NO_ENCONTRADA`, `DIAN_DATOS_INCONSISTENTES` y `FACTURA_DUPLICADA`. Observaciones que dejan la factura en revisión: `PRECIO_DIFERENTE` y `DIAN_NO_DISPONIBLE`.
+
+Motivos de recibido: `RECIBIDO_DUPLICADO`, `FACTURA_NO_ACTIVA`, `ASIGNACION_NO_VIGENTE`, `PRODUCTO_DISTINTO`, `MUNICIPIO_DISTINTO`, `FECHA_INVALIDA`, `CANTIDAD_EXCEDE_FACTURA` y `CANTIDAD_EXCEDE_AUTORIZADA`.
+
+Motivos de pago: `FACTURA_NO_VALIDADA`, `ASIGNACION_NO_VIGENTE`, `SIN_RECIBIDO_VALIDADO`, `PROVEEDOR_NO_AUTORIZADO`, `ALERTA_BLOQUEANTE`, `FINANCIACION_SIN_RESPALDO` y `MONTO_EXCEDE_DISPONIBLE`.
+
+**Necesidades (C7):** cada fila trae `necesidad_id`, `periodo`, `municipio`, `rubro`, `producto`, `unidad`, `urgencia`, `cantidad_necesaria`, `cantidad_asignada_vigente` (proporcional a lo no cancelado), `cantidad_recibida_validada`, `brecha_asignacion`, `brecha_entrega`, `cobertura` y `cobertura_entrega` (porcentajes con dos decimales), `estado` y `alerta`. `alerta` vale `REVISION_SOBRECOBERTURA`, `BRECHA_URGENTE` (sin cobertura y urgencia ≥ 4) o `null`. Una solicitud que causaría sobrecobertura no se bloquea: va a revisión (`POSIBLE_DUPLICIDAD_TERRITORIAL`) y no cuenta como cobertura hasta aprobarse.
+
+**Tablero (C7):** `ejecucion_documental` agrega primero por factura y después suma, así que varios recibidos o pagos de una misma factura no se cuentan dos veces. Trae `facturas`, `monto_facturado`, `monto_facturado_validado`, `monto_recibido_validado`, `monto_pagado`, `monto_disponible_por_factura` y `pagos_simulados: true`. `presupuesto` sale de las mismas vistas que `GET /api/presupuesto`.
+
+**Reactivación (C8):** solo para aportes `RECHAZADO` o `RETIRADO`. El aporte vuelve a `PROMETIDO` con `monto_retirado = 0`, sin verificador ni habilitador. No suma fondos hasta pasar otra vez por `verificar` y `habilitar`. La auditoría y los movimientos anteriores se conservan.
+
+Respuestas reales en `escudo_dev`:
+
+```text
+200 GET /api/necesidades (actor)                {"CUBIERTA":5,"SIN_COBERTURA":35}
+200 GET /api/dashboard (coordinador)            facturas 6, facturado 735 M, recibido validado 692 M, pagado 610 M, disponible 82 M
+403 GET /api/dashboard (actor)                  ACCESO_DENEGADO
+200 POST /api/aportes/reactivar (coordinador)   {"estado":"PROMETIDO","reactivaciones":1}; el reintento con la misma clave devuelve el mismo aporte
+409 POST /api/aportes/reactivar (ya PROMETIDO)  TRANSICION_INVALIDA
+409 POST /api/aportes/habilitar sin verificar   TRANSICION_INVALIDA
+```
+
+### Respuestas reales (`escudo_dev`, 13/12/2026)
+
+`POST /api/facturas` (FE-1001, 10.000 botellas a 1.500) → 200:
+
+```json
+{ "estado": "PENDIENTE_VALIDACION", "observaciones": [],
+  "factura": { "monto_total": "15000000.00", "estado": "PENDIENTE", "nit_emisor": "DEMOP1",
+    "soporte": "SOPORTE_CON_HUELLA", "hash_sha256": "916a417e23d3…" },
+  "validacion_dian": { "resultado": "VALIDADA_SIMULADA", "origen": "SIMULADA", "oficial": false, "diferencias": [] } }
+```
+
+El mismo CUFE con otro número → `409 FACTURA_DUPLICADA`, con `details.motivos: ["FACTURA_DUPLICADA", …]` y sin el identificador de la factura original.
+
+`POST /api/pagos` por 15.000.000, con 8.000 botellas validadas → `409 PAGO_BLOQUEADO` (`MONTO_EXCEDE_DISPONIBLE`). Por 10.000.000 → 200. Después, `GET /api/conciliacion`:
+
+```json
+{ "estado_conciliacion": "PENDIENTE_PAGO", "monto_asignado_vigente": "15000000.00",
+  "monto_facturado_validado": "15000000.00", "monto_recibido_validado": "12000000.00",
+  "monto_pagado": "10000000.00", "monto_habilitado_pago": "2000000.00", "saldo_por_pagar": "5000000.00",
+  "cantidad_autorizada": "10000.0000", "cantidad_recibida_validada": "8000.0000", "respaldo_suficiente": true }
+```
+
+Cada fila de conciliación incluye además `cantidad_facturada`, `cantidad_facturada_validada`, `cantidad_recibida`, `monto_facturado`, `saldo_por_facturar`, `saldo_por_entregar`, `facturas: [{ factura_id, facturado_validado, recibido_valorizado, pagado, disponible_pago }]` y `alertas`.
+
+`POST /api/asignaciones` con 1.000 botellas a 2.000 → `409 RESERVA_RECHAZADA`, con `details.estado: "REVISION"`, `hallazgos: ["SOBRECOSTO_DETECTADO"]` y `modelos.precio: { estado: "ATIPICO", origen: "SIMULADO", precio_referencia: "1400.0000", limite_superior: "1750.0000" }`. Cuando el REVISOR la aprueba con `POST /api/revisiones`, la respuesta es 200 con `estado: "ASIGNADA"`.

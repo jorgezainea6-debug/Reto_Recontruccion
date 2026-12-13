@@ -273,11 +273,11 @@ describe.skipIf(!url)("Motor B con PostgreSQL y rollback por caso",()=>{
     expect(rows.map(r=>r.accion)).toEqual(expect.arrayContaining(["APORTE_REGISTRADO","APORTE_HABILITADO",
       "TOPES_MODIFICADOS","SOLICITUD_EVALUADA","ASIGNACION_CREADA"]));
     expect(rows.every(r=>r.estado==="PENDIENTE")).toBe(true);
-    expect(rows.find(r=>r.accion==="ASIGNACION_CREADA").payload.controles_estadisticos).toBe("NO_EVALUADOS");
+    expect(rows.find(r=>r.accion==="ASIGNACION_CREADA").payload.controles_estadisticos).toBe("SIMULADOS");
   });
   it("46: sin excepción explícita retiene y no reserva",async()=>{
     const r=await reserve(next(c),order({autorizar_demo:false}));
-    expect(r).toMatchObject({estado:"REVISION",riesgo_integral:"NO_EVALUADO",controles_estadisticos:"NO_EVALUADOS"});
+    expect(r).toMatchObject({estado:"REVISION",riesgo_integral:"BAJO",controles_estadisticos:"SIMULADOS"});
     expect((await snapshot(db,e)).presupuesto.asignado_acumulado).toBe("720000000.00");
   });
   it("47: el modo demo no opera con una emergencia real",async()=>{

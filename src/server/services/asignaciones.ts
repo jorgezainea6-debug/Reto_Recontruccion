@@ -6,6 +6,8 @@ import { snapshot } from "./presupuesto";
 import { purchase, assess } from "./evaluacion";
 import { record, movement } from "./auditoria";
 import { write } from "./operacion";
+import { controls, enginePolicy, findings, modelVersion, prepareModels, requestPrint, territorial } from "./motor";
+import type { Models } from "../integrations/ml";
 
 export const reservation = purchase.extend({ clave_idempotencia:key, justificacion:reason });
 type RequestData = z.infer<typeof reservation>;
@@ -21,10 +23,27 @@ export async function listAssignments(ctx:Context,
     ctx.user.rol==="REVISOR",limite,desplazamiento])).rows;
 }
 
-export async function evaluate(ctx:Context,p:z.infer<typeof purchase>) {
+// Hallazgos estadísticos y territoriales; solo aplican si las reglas presupuestales no bloquean.
+async function integrate(ctx:Context,p:z.infer<typeof purchase>,models:Models|undefined) {
+  const assessed = await assess(ctx,p);
+  const { result } = assessed;
+  const evidence = models ?? await prepareModels(ctx.db,p);
+  const area = await territorial(ctx,p);
+  const found = result.estado === "BLOQUEADA" ? [] : findings(evidence,area,p);
+  const review = found.filter(f=>f.requiere_revision);
+  const estado = result.estado === "BLOQUEADA" ? "BLOQUEADA" : review.length ? "REVISION" : result.estado;
+  const integrated = { ...result, estado, resultado_inicial:result.resultado_presupuestal,
+    controles_estadisticos:controls(evidence), riesgo_integral:review.length ? "REVISION" : found.length ? "AVISO" : "BAJO",
+    hallazgos:found.map(f=>({tipo:f.tipo,severidad:f.severidad,requiere_revision:f.requiere_revision})),
+    modelos:{precio:evidence.precio,proveedor:evidence.proveedor}, territorial:area,
+    huella_datos:requestPrint(p), version_politica:enginePolicy, version_modelo:modelVersion(evidence) };
+  return { ...assessed, result:integrated, parts:estado === "ELEGIBLE" ? assessed.parts : [], found, models:evidence };
+}
+
+export async function evaluate(ctx:Context,p:z.infer<typeof purchase>,models?:Models) {
   authorize(ctx,"COORDINADOR","ACTOR");
   return write(ctx,{ ...p,clave_idempotencia:ctx.correlation },"EVALUACION",async()=>{
-    const { result } = await assess(ctx,p);
+    const { result } = await integrate(ctx,p,models);
     const event = { ...p,...result };
     await record(ctx,p.emergencia_id,"SOLICITUD_EVALUADA","operaciones",ctx.correlation,null,event,
       "Evaluación preventiva sin reserva",event);
@@ -32,10 +51,31 @@ export async function evaluate(ctx:Context,p:z.infer<typeof purchase>) {
   },["COORDINADOR","ACTOR"]);
 }
 
-async function decide(ctx:Context,p:RequestData) {
+type Allocatable = Pick<RequestData,"emergencia_id"|"actor_id"|"proveedor_id"|"rubro_id"|"producto_id"|
+  "municipio_id"|"necesidad_id"|"cantidad"|"precio_unitario"|"justificacion">;
+// Crea la asignación con su respaldo de aportes. Se usa al reservar y al aprobar una revisión.
+export async function allocate<E extends object>(ctx:Context,p:Allocatable,requestId:string,result:{monto_total:string},
+  parts:{aporte_id:string;monto:string}[],event:E) {
   const {db,user} = ctx;
   const id = p.emergencia_id;
-  const {result,representable,parts} = await assess(ctx,p);
+  const { rows:[assignment] } = await db.query(`INSERT INTO escudo.asignaciones
+    (emergencia_id,solicitud_id,proveedor_id,monto_aprobado,estado,usuario_aprobador_id,fecha_aprobacion)
+    VALUES ($1,$2,$3,$4,'VIGENTE',$5,(now() AT TIME ZONE 'America/Bogota')::date) RETURNING id`,
+  [id,requestId,p.proveedor_id,result.monto_total,user.id]);
+  await db.query(`INSERT INTO escudo.asignacion_aportes (emergencia_id,actor_id,asignacion_id,aporte_id,monto)
+    SELECT $1,$2,$3,b.aporte_id,b.monto FROM jsonb_to_recordset($4::jsonb) b(aporte_id uuid,monto numeric)`,
+  [id,p.actor_id,assignment.id,JSON.stringify(parts)]);
+  await db.query("UPDATE escudo.solicitudes SET estado='ASIGNADA' WHERE id=$1",[requestId]);
+  const created = { ...event,asignacion_id:assignment.id,estado:"ASIGNADA",respaldos:parts };
+  await movement(ctx,id,"ASIGNACION_CREADA",result.monto_total,p.justificacion,null,created,p);
+  await record(ctx,id,"ASIGNACION_CREADA","asignaciones",assignment.id,null,created,p.justificacion,created);
+  return created;
+}
+
+async function decide(ctx:Context,p:RequestData,models?:Models) {
+  const {db,user} = ctx;
+  const id = p.emergencia_id;
+  const {result,representable,parts,found,models:evidence} = await integrate(ctx,p,models);
   const requestId = representable ? randomUUID() : null;
   const entity = requestId ? "solicitudes" : "intentos_bloqueados";
   const entityId = requestId ?? ctx.correlation;
@@ -43,6 +83,7 @@ async function decide(ctx:Context,p:RequestData) {
     solicitud_id:requestId,actor_id:p.actor_id,proveedor_id:p.proveedor_id,rubro_id:p.rubro_id,
     producto_id:p.producto_id,municipio_id:p.municipio_id,necesidad_id:p.necesidad_id,
     cantidad:p.cantidad,precio_unitario:p.precio_unitario,moneda:"COP",...result,
+    resultado_final:result.estado,
   };
 
   if (requestId) {
@@ -59,35 +100,37 @@ async function decide(ctx:Context,p:RequestData) {
     [entityId,id,user.id,p,result]);
   }
   await record(ctx,id,"SOLICITUD_EVALUADA",entity,entityId,null,event,p.justificacion,event);
+  if (result.estado !== "BLOQUEADA") await record(ctx,id,"MODELO_EVALUADO",entity,entityId,null,
+    { modelos:result.modelos,hallazgos:result.hallazgos,territorial:result.territorial },p.justificacion,
+    { solicitud_id:requestId,actor_id:p.actor_id,proveedor_id:p.proveedor_id,producto_id:p.producto_id,
+      rubro_id:p.rubro_id,municipio_id:p.municipio_id,necesidad_id:p.necesidad_id,cantidad:p.cantidad,
+      monto:result.monto_total,resultado_inicial:result.resultado_inicial,resultado_final:result.estado,
+      motivo:result.hallazgos.map(h=>h.tipo).join(",") || null,version_modelo:result.version_modelo,
+      version_politica:enginePolicy,origen_precio:evidence.precio.origen,origen_proveedor:evidence.proveedor.origen });
 
   if (!requestId || result.estado !== "ELEGIBLE") {
     const blocked = result.estado === "BLOQUEADA";
-    await db.query(`INSERT INTO escudo.alertas
-      (emergencia_id,solicitud_id,tipo,severidad,estado,descripcion,evidencia)
-      VALUES ($1,$2,$3,$4,'ABIERTA',$5,$6)`,[id,requestId,blocked ? "PRESUPUESTO" : "CONTROLES_PENDIENTES",
-      blocked ? "ALTA" : "MEDIA",blocked ? "Solicitud bloqueada" : "Requiere controles estadísticos",
-      { ...event,operacion_id:ctx.correlation,es_demo:true }]);
-    await record(ctx,id,blocked ? "SOLICITUD_BLOQUEADA" : "SOLICITUD_RETENIDA",
+    const base = { ...event,operacion_id:ctx.correlation,es_demo:true,huella_datos:result.huella_datos };
+    // Cada hallazgo genera su alerta; sin hallazgos se mantiene la retención por falta de autorización demo.
+    const alerts = blocked ? [{tipo:"PRESUPUESTO",severidad:"ALTA",descripcion:"Solicitud bloqueada",requiere_revision:false}] :
+      found.length ? found.map(f=>({tipo:f.tipo,severidad:f.severidad,descripcion:"Hallazgo del motor integrado",
+        requiere_revision:f.requiere_revision,detalle:f.detalle})) :
+      [{tipo:"CONTROLES_PENDIENTES",severidad:"MEDIA",descripcion:"Requiere controles estadísticos",requiere_revision:true}];
+    for (const a of alerts) await db.query(`INSERT INTO escudo.alertas
+      (emergencia_id,solicitud_id,tipo,severidad,estado,descripcion,evidencia,version_modelo,version_politica)
+      VALUES ($1,$2,$3,$4,'ABIERTA',$5,$6,$7,$8)`,[id,requestId,a.tipo,a.severidad,a.descripcion,
+      { ...base,requiere_revision:a.requiere_revision,detalle:"detalle" in a ? a.detalle : null },
+      result.version_modelo,enginePolicy]);
+    const review = !blocked && found.some(f=>f.requiere_revision);
+    await record(ctx,id,blocked ? "SOLICITUD_BLOQUEADA" : review ? "SOLICITUD_EN_REVISION" : "SOLICITUD_RETENIDA",
       entity,entityId,null,event,p.justificacion,event);
     return { ...result,reserva_rechazada:true,solicitud_id:requestId,operacion_id:ctx.correlation };
   }
-
-  const { rows:[assignment] } = await db.query(`INSERT INTO escudo.asignaciones
-    (emergencia_id,solicitud_id,proveedor_id,monto_aprobado,estado,usuario_aprobador_id,fecha_aprobacion)
-    VALUES ($1,$2,$3,$4,'VIGENTE',$5,(now() AT TIME ZONE 'America/Bogota')::date) RETURNING id`,
-  [id,requestId,p.proveedor_id,result.monto_total,user.id]);
-  await db.query(`INSERT INTO escudo.asignacion_aportes (emergencia_id,actor_id,asignacion_id,aporte_id,monto)
-    SELECT $1,$2,$3,b.aporte_id,b.monto FROM jsonb_to_recordset($4::jsonb) b(aporte_id uuid,monto numeric)`,
-  [id,p.actor_id,assignment.id,JSON.stringify(parts)]);
-  await db.query("UPDATE escudo.solicitudes SET estado='ASIGNADA' WHERE id=$1",[requestId]);
-  const created = { ...event,asignacion_id:assignment.id,estado:"ASIGNADA",respaldos:parts };
-  await movement(ctx,id,"ASIGNACION_CREADA",result.monto_total,p.justificacion,null,created,p);
-  await record(ctx,id,"ASIGNACION_CREADA","asignaciones",assignment.id,null,created,p.justificacion,created);
-  return created;
+  return allocate(ctx,p,requestId,result,parts,event);
 }
 
-export async function reserve(ctx:Context,p:RequestData) {
-  return write(ctx,p,"RESERVA",()=>decide(ctx,p),["ACTOR","COORDINADOR"]);
+export async function reserve(ctx:Context,p:RequestData,models?:Models) {
+  return write(ctx,p,"RESERVA",()=>decide(ctx,p,models),["ACTOR","COORDINADOR"]);
 }
 
 export const cancellation = command.extend({ asignacion_id:uuid, monto:positiveAmount.optional() });

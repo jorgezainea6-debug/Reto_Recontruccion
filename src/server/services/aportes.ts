@@ -120,3 +120,22 @@ export async function withdraw(ctx:Context,input:z.infer<typeof withdrawal>) {
     return { aporte:a,presupuesto };
   });
 }
+
+// C8. Un aporte RECHAZADO o RETIRADO vuelve a PROMETIDO con un soporte nuevo. Debe verificarse y
+// habilitarse otra vez, así que no aumenta fondos por sí solo. El historial (auditoría y movimientos) se conserva.
+export const reactivation = transition.extend({ referencia_soporte:label });
+export async function reactivate(ctx:Context,input:z.infer<typeof reactivation>) {
+  return write(ctx,input,"APORTE_REACTIVADO",async () => {
+    const previous = await find(ctx,input);
+    requireRule(["RECHAZADO","RETIRADO"].includes(previous.estado),"TRANSICION_INVALIDA",
+      "Solo se reactivan aportes rechazados o retirados.");
+    requireRule(input.referencia_soporte.trim() !== previous.referencia_soporte.trim(),"SOPORTE_REQUERIDO",
+      "La reactivación requiere un soporte nuevo.");
+    const { rows:[a] } = await ctx.db.query<Contribution>(`UPDATE escudo.aportes SET estado='PROMETIDO',
+      monto_retirado=0,referencia_soporte=$2,verificado_por=NULL,habilitado_por=NULL,reactivado_por=$3,
+      reactivaciones=reactivaciones+1 WHERE id=$1 RETURNING *`,[previous.id,input.referencia_soporte,ctx.user.id]);
+    await trace(ctx,input,"APORTE_REACTIVADO",previous,a,a.monto,
+      { estado_anterior:previous.estado,monto_retirado_anterior:previous.monto_retirado });
+    return a;
+  });
+}
