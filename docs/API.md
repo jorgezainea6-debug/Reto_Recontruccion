@@ -11,6 +11,7 @@ Rutas App Router con runtime Node.js, en el mismo origen que el frontend. Las f�
 - Dinero: cadena con 2 decimales (`"15000000.00"`). Cantidades, precios unitarios y porcentajes: cadena con hasta 4 decimales. Fechas DATE: `"AAAA-MM-DD"`.
 - Toda escritura requiere `clave_idempotencia` (8 a 128 caracteres `[A-Za-z0-9_.:-]`) y `justificacion` (3 a 1500 caracteres). Para reintentar, usa la misma clave.
 - La identidad (usuario, rol, actor) sale exclusivamente de la cookie de sesión.
+- **Paginación.** Los listados (`GET` de emergencias, actores, aportes, asignaciones y auditoría) aceptan `limite` (entero de 1 a 500, por defecto 100) y `desplazamiento` (entero ≥ 0, por defecto 0). El orden es estable. Si una página devuelve exactamente `limite` filas, pide la siguiente con `desplazamiento += limite`. Un valor fuera de rango responde `422 ENTRADA_INVALIDA`. `presupuesto` y `rubros` no se paginan.
 
 ### Códigos HTTP
 
@@ -31,25 +32,26 @@ Los errores no exponen SQL, trazas ni datos internos.
 
 `POST /api/sesion` con `{ "credencial": "…" }` devuelve el usuario (`id`, `rol`, `actor_id`) y crea la cookie `escudo_demo`: HttpOnly, SameSite=Strict, `path=/api`, válida 1 hora y firmada con `SESSION_SECRET`.
 
-Cada entorno privado necesita `SESSION_SECRET`, `DEMO_MODE=true` y `DEMO_CREDENTIALS`, un mapa JSON de UUID de usuario demo a credencial aleatoria individual. Para generarlo en una plantilla local ejecuta `npx tsx scripts/setup-demo.ts` una vez. Entrega por canal seguro solo la credencial necesaria, nunca el mapa ni el secreto. No guardes credenciales en el bundle, en URLs ni en el almacenamiento del navegador.
+`DELETE /api/sesion` cierra la sesión: borra la cookie y responde `{ "ok": true, "data": { "sesion": "CERRADA" } }`. No exige una sesión vigente, así que repetirlo no falla. Una petición de otro origen recibe 403. La firma no tiene lista de revocación: una copia de la cookie obtenida antes de cerrar sigue siendo válida hasta que vence, a la hora.
+
+Cada entorno privado necesita `SESSION_SECRET`, `DEMO_MODE=true` y `DEMO_CREDENTIALS`, un mapa JSON de UUID de usuario demo a credencial aleatoria individual. Para generarlo o completarlo ejecuta `npx tsx scripts/setup-demo.ts`. Si el mapa ya existe, conserva cada valor y solo agrega los usuarios demo que falten. No imprime credenciales. Entrega por canal seguro solo la credencial necesaria, nunca el mapa ni el secreto. No guardes credenciales en el bundle, en URLs ni en el almacenamiento del navegador.
 
 | Usuario demo | UUID | Rol |
 |---|---|---|
 | Usuario DEMO 1 a 5 | `demoId("usuario", 0..4)` | ACTOR (actores 1 a 5) |
 | Usuario DEMO 6 | `9334359a-b695-5256-aab2-d6825c7afdf3` | COORDINADOR |
-| Usuario DEMO 7 | `demoId("usuario", 6)` | REVISOR |
-
-No hay usuario AUDITOR en el seed. El rol existe y se admite si se crea un usuario demo con ese rol.
+| Usuario DEMO 7 | `296096df-24c8-523e-852e-ede9e17670e2` | REVISOR |
+| Usuario DEMO 8 | `9b05a923-daeb-51d7-9022-caae91162f78` | AUDITOR (solo lectura; migración 003) |
 
 ## Endpoints
 
 | Método y ruta | Roles | Entrada | `data` |
 |---|---|---|---|
-| GET /api/emergencias | Todos (ACTOR: solo donde tiene aportes) | — | Emergencias demo |
+| GET /api/emergencias | Todos (ACTOR: solo donde tiene aportes) | `limite?`, `desplazamiento?` | Emergencias demo |
 | POST /api/emergencias | COORDINADOR | `codigo, nombre, tipo, descripcion, fecha_inicio` | Emergencia y rubro `reserva` al 5 % |
-| GET /api/actores | Todos (ACTOR: solo el suyo) | — | `id, nombre, tipo, departamento, municipio, estado` |
+| GET /api/actores | Todos (ACTOR: solo el suyo) | `limite?`, `desplazamiento?` | `id, nombre, tipo, departamento, municipio, estado` |
 | POST /api/actores | COORDINADOR | `nit, nombre, tipo (PUBLICO\|PRIVADO\|ONG\|COOPERACION), departamento, municipio` | Actor ACTIVO |
-| GET /api/aportes | COORDINADOR, AUDITOR, ACTOR (solo propios) | `emergencia_id` | Aportes con `neto` y `comprometido` |
+| GET /api/aportes | COORDINADOR, AUDITOR, ACTOR (solo propios) | `emergencia_id`, `limite?`, `desplazamiento?` | Aportes con `neto` y `comprometido` |
 | POST /api/aportes | COORDINADOR | `emergencia_id, actor_id, monto, fuente, referencia_soporte, fecha, moneda? ("COP"), restricciones_financiacion?` | Aporte PROMETIDO |
 | POST /api/aportes/verificar | COORDINADOR | `emergencia_id, aporte_id` | Aporte VERIFICADO |
 | POST /api/aportes/habilitar | COORDINADOR | `emergencia_id, aporte_id` | Aporte HABILITADO; recalcula topes |
@@ -60,11 +62,11 @@ No hay usuario AUDITOR en el seed. El rol existe y se admite si se crea un usuar
 | POST /api/rubros | COORDINADOR | `emergencia_id, codigo, nombre, porcentaje_maximo, piso_minimo? (COP)` | Rubro proyectado |
 | POST /api/rubros/simular | COORDINADOR | `emergencia_id, porcentajes:[{rubro_id, porcentaje_maximo}]` (todos los rubros activos) | `{ version, porcentaje_total, valida, restricciones, rubros }`. Sin escrituras. |
 | POST /api/rubros/reasignar | COORDINADOR | Lo mismo que simular, más `version` | Presupuesto y rubros nuevos |
-| GET /api/asignaciones | Todos (ACTOR: propias; REVISOR: con alertas) | `emergencia_id` | Asignaciones con su solicitud |
+| GET /api/asignaciones | Todos (ACTOR: propias; REVISOR: con alertas) | `emergencia_id`, `limite?`, `desplazamiento?` | Asignaciones con su solicitud |
 | POST /api/asignaciones/evaluar | COORDINADOR, ACTOR (financiación propia) | Ver abajo, sin clave ni justificación | Evaluación. No reserva. |
 | POST /api/asignaciones | COORDINADOR, ACTOR (financiación propia) | Ver abajo | Asignación o `409 RESERVA_RECHAZADA` |
 | POST /api/asignaciones/cancelar | COORDINADOR | `emergencia_id, asignacion_id, monto?` | `{ asignacion, liberado, presupuesto }` |
-| GET /api/auditoria | `tipo=auditoria\|movimientos`: COORDINADOR, AUDITOR. `tipo=observadas`: además REVISOR | `emergencia_id, tipo?` | Registros, del más reciente al más antiguo |
+| GET /api/auditoria | `tipo=auditoria\|movimientos`: COORDINADOR, AUDITOR. `tipo=observadas`: además REVISOR | `emergencia_id, tipo?, limite?, desplazamiento?` | Registros, del más reciente al más antiguo |
 
 Todas las escrituras de la tabla requieren además `clave_idempotencia` y `justificacion`, salvo `evaluar`. Una evaluación no admite reintentos idempotentes y cada llamada queda auditada como evaluación nueva.
 

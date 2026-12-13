@@ -62,6 +62,21 @@ export function endpoint<T>(schema: z.ZodType<T>, service: (ctx: Context, fields
   };
 }
 
+// Cerrar sesión borra la cookie en el navegador. Es idempotente: no exige una sesión vigente.
+// La firma no tiene lista de revocación; una cookie copiada antes de cerrar vence a la hora.
+export async function logout(req: NextRequest) {
+  try {
+    const origin = req.headers.get("origin");
+    requireRule(!origin || origin === req.nextUrl.origin, "ORIGEN_INVALIDO", "Origen no autorizado.", 403);
+    const response = success({ sesion: "CERRADA" });
+    response.cookies.set(cookieName, "", {
+      httpOnly: true, sameSite: "strict", maxAge: 0, path: "/api",
+      secure: req.nextUrl.protocol === "https:" || !["localhost","127.0.0.1","[::1]"].includes(req.nextUrl.hostname),
+    });
+    return response;
+  } catch (error) { return failure(error); }
+}
+
 export async function login(req: NextRequest) {
   try {
     const { credencial } = z.strictObject({ credencial: z.string().min(1).max(256) }).parse(await input(req));

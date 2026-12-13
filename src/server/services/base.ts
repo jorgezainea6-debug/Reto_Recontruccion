@@ -17,6 +17,14 @@ export const positiveAmount = amount.refine(v => new D(v).gt(0));
 export const percent = z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,4})?$/)
   .transform(v => new D(v).toFixed(4)).refine(v => new D(v).lte(100));
 export const scope = z.strictObject({ emergencia_id: uuid });
+// Paginación de listados: llegan como texto en la query string. No intervienen en cálculos monetarios.
+const pageFields = {
+  limite: z.coerce.number().int().min(1).max(500).default(100),
+  desplazamiento: z.coerce.number().int().min(0).max(1_000_000).default(0),
+};
+export const page = z.strictObject(pageFields);
+export const scopedPage = scope.extend(pageFields);
+export type Page = z.infer<typeof page>;
 export const key = z.string().trim().regex(/^[A-Za-z0-9_.:-]{8,128}$/);
 export const command = scope.extend({ clave_idempotencia: key, justificacion: reason });
 

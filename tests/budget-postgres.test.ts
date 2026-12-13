@@ -3,6 +3,12 @@ import { describe,it,expect,vi,beforeAll,beforeEach,afterEach,afterAll } from "v
 import type { Pool, PoolClient } from "pg";
 import { demoId as id, emergencyId as e } from "../database/demo-ids";
 import { getPresupuesto,snapshot } from "../src/server/services/presupuesto";
+import { history } from "../src/server/services/auditoria";
+import { listContributions } from "../src/server/services/aportes";
+import { listAssignments } from "../src/server/services/asignaciones";
+import { listActors } from "../src/server/services/actores";
+import { listEmergencies } from "../src/server/services/emergencias";
+import { getRubros } from "../src/server/services/rubros";
 import { createItem,simulate,redistribute } from "../src/server/services/rubros";
 import { register,newContribution,changeState,withdraw } from "../src/server/services/aportes";
 import { assess } from "../src/server/services/evaluacion";
@@ -218,6 +224,45 @@ describe.skipIf(!url)("Motor B con PostgreSQL y rollback por caso",()=>{
     await expect(reserve(actor,order({actor_id:id("actor",1)}))).rejects.toMatchObject({status:403});
     await expect(redistribute(actor,await reviewed({AGUA:"31.0000",SALUD:"19.0000"}))).rejects.toMatchObject({status:403});
     await expect(reserve(await context(db,6),order())).rejects.toMatchObject({status:403});
+  });
+  it("AUDITOR: consulta todo el alcance de solo lectura y no puede escribir",async()=>{
+    const auditor=await context(db,7);
+    expect(auditor.user.rol).toBe("AUDITOR");
+    const q={emergencia_id:e,limite:100,desplazamiento:0};
+    expect((await getPresupuesto(auditor,{emergencia_id:e})).disponible_operativo).toBe("230000000.00");
+    expect((await getRubros(auditor,{emergencia_id:e})).length).toBe(6);
+    expect((await listContributions(auditor,q)).length).toBe(5);
+    expect((await listAssignments(auditor,q)).length).toBe(5);
+    for (const tipo of ["auditoria","movimientos","observadas"] as const)
+      expect((await history(auditor,{...q,tipo})).length).toBeGreaterThan(0);
+    const before=(await db.query("SELECT count(*)::int n FROM escudo.operaciones")).rows[0].n;
+    const writes=[
+      ()=>register(next(auditor),newContribution.parse({...cmd(),actor_id:id("actor"),monto:"1000.00",fuente:"X",
+        referencia_soporte:"S",fecha:"2026-06-01"})),
+      ()=>changeState("HABILITADO")(next(auditor),{...cmd(),aporte_id:id("aporte")}),
+      ()=>withdraw(next(auditor),{...cmd(),tipo:"VOLUNTARIO",monto:"1.00",aporte_id:id("aporte"),soporte_retiro:"S"}),
+      ()=>reserve(next(auditor),order()),
+      ()=>evaluate(next(auditor),order()),
+      ()=>simulate(auditor,{emergencia_id:e,porcentajes:[]}),
+      ()=>cancel(next(auditor),{...cmd(),asignacion_id:id("asignacion",1)}),
+      ()=>createActor(next(auditor),{nit:"DEMO-X",nombre:"X",tipo:"ONG",departamento:"D",municipio:"M",
+        clave_idempotencia:randomUUID(),justificacion:"Prueba auditor"}),
+      ()=>createEmergency(next(auditor),{codigo:"X-"+randomUUID(),nombre:"X",tipo:"X",descripcion:"Prueba auditor",
+        fecha_inicio:"2026-06-01",clave_idempotencia:randomUUID(),justificacion:"Prueba auditor"}),
+    ];
+    for (const w of writes) await expect(w()).rejects.toMatchObject({status:403,code:"ACCESO_DENEGADO"});
+    expect((await db.query("SELECT count(*)::int n FROM escudo.operaciones")).rows[0].n).toBe(before);
+  });
+  it("pagina listados en orden estable sin repetir filas",async()=>{
+    const all=await history(c,{emergencia_id:e,tipo:"auditoria",limite:500,desplazamiento:0});
+    const first=await history(c,{emergencia_id:e,tipo:"auditoria",limite:5,desplazamiento:0});
+    const second=await history(c,{emergencia_id:e,tipo:"auditoria",limite:5,desplazamiento:5});
+    expect(first.length).toBe(5);
+    expect(second.length).toBe(5);
+    expect([...first,...second].map(r=>r.id)).toEqual(all.slice(0,10).map(r=>r.id));
+    expect((await listAssignments(c,{emergencia_id:e,limite:2,desplazamiento:4})).length).toBe(1);
+    expect((await listActors(c,{limite:2,desplazamiento:0})).length).toBe(2);
+    expect((await listEmergencies(c,{limite:100,desplazamiento:0})).some(x=>x.id===e)).toBe(true);
   });
   it("43–44: audita y encola los hechos con correlación",async()=>{
     await enable(c,id("actor"),"200000000");

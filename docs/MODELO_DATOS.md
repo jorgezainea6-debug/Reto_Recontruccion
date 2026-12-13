@@ -1,6 +1,6 @@
-# Modelo transaccional de ESCUDO · Fase A
+# Modelo transaccional de ESCUDO · Fases A y B
 
-Las 21 tablas del dominio viven en el esquema PostgreSQL `escudo`. La tabla técnica `schema_migrations` registra la versión. El esquema `public` pertenece al modelo anterior usado por FastAPI. La [migración inicial](../database/migrations/001_initial.sql) define el detalle ejecutable y los [contratos](CONTRATOS_INTEGRACION.md) explican cómo consumirlo.
+Las 21 tablas del dominio de la Fase A y las 3 tablas de soporte del motor de la Fase B viven en el esquema PostgreSQL `escudo`. La tabla técnica `schema_migrations` registra la versión. Los cambios de la Fase B se resumen en [Cambios de la Fase B](#cambios-de-la-fase-b-migraciones-002-y-003). El esquema `public` pertenece al modelo anterior usado por FastAPI. La [migración inicial](../database/migrations/001_initial.sql) define el detalle ejecutable y los [contratos](CONTRATOS_INTEGRACION.md) explican cómo consumirlo.
 
 ## Relaciones
 
@@ -71,9 +71,10 @@ El diagrama muestra las relaciones de negocio. Las claves compuestas del diccion
 | Vista en escudo | Grano | Cálculo |
 |---|---|---|
 | `v_ejecucion_asignaciones` | Asignación | Aprobado menos cancelado, pago agregado. Auxiliar de las otras vistas. |
-| `v_presupuesto_emergencia` | Emergencia | Habilitado menos asignado da saldo global. Se resta el saldo de las reservas activas para obtener disponible operativo. |
-| `v_presupuesto_rubros` | Emergencia y rubro | Tope redondeado a dos decimales según el porcentaje del presupuesto. Saldo igual a tope menos asignado. |
-| `v_saldo_actores` | Emergencia y actor con aportes o asignaciones | Habilitado menos asignado, incluido el actor con uso y sin fondos. |
+| `v_financiacion` (002) | Aporte | Neto (`monto - monto_retirado` si está HABILITADO, 0 en otro caso) y comprometido por asignaciones vigentes. Base de las demás vistas desde la 002. |
+| `v_presupuesto_emergencia` | Emergencia | Habilitado neto de retiros menos asignado da saldo global. Desde la 002 agrega saldo operativo neto, reserva, déficit global, déficit por rubro y saldo no distribuido. |
+| `v_presupuesto_rubros` | Emergencia y rubro | Tope truncado a dos decimales según el porcentaje del presupuesto neto. Saldo firmado igual a tope menos asignado. Desde la 002 agrega `deficit` y `estado` (ABIERTO, LLENO, EXCEDIDO, RESERVADO, INACTIVO). |
+| `v_saldo_actores` | Emergencia y actor con aportes o asignaciones | Habilitado neto de retiros menos asignado, incluido el actor con uso y sin fondos. |
 | `v_cupo_proveedores` | Inscripción | Cupo menos asignado neto. El pago no libera exposición en esta versión. |
 
 El comprometido pendiente es asignado neto menos pagos confirmados. Una asignación cerrada conserva el valor ejecutado. La reserva inicial equivale al 5 % y su saldo disminuye si se usa.
@@ -85,6 +86,8 @@ El comprometido pendiente es asignado neto menos pagos confirmados. Una asignaci
 3. Conciliar las sumas de facturas, recibidos y pagos por documento y asignación. Impedir sobrepago, sobrefacturación, doble asignación económica o entregas superiores a lo aprobado. La verificación de esta fase detecta desviaciones del escenario inicial. No implementa el motor que autoriza escrituras.
 4. Comprobar homologación territorial, correspondencia del soporte real con su hash, autenticidad documental y resultados externos. Conservar identidad de política y modelo.
 5. Agrupar operación, movimiento, auditoría y evento en una transacción. Garantizar idempotencia de reintentos y del consumidor. Definir roles SQL de mínimo privilegio antes de producción.
+
+**Estado tras la Fase B.** Están implementados el punto 1, el punto 2 salvo el tope por demanda pendiente de cada necesidad, y la parte transaccional del punto 5: una transacción con bloqueo por emergencia e idempotencia de reintentos. Quedan pendientes el tope por demanda pendiente, los puntos 3 y 4 (facturación, pagos y verificación documental, previstos para la Fase C), la idempotencia del consumidor del outbox y los roles SQL de mínimo privilegio.
 
 ## Diccionario de datos
 
@@ -152,9 +155,10 @@ Financiación en COP por actor y evento. Estados PROMETIDO, VERIFICADO, HABILITA
 | Tipo | Columnas |
 |---|---|
 | `UUID` | `id`, `emergencia_id`, `actor_id` |
-| `NUMERIC(20,2)` | `monto` |
+| `NUMERIC(20,2)` | `monto`, `monto_retirado` (002, `0 ≤ monto_retirado ≤ monto`) |
+| `UUID` (002, opcionales) | `registrado_por`, `verificado_por`, `habilitado_por` → `usuarios(id)` |
 | `TEXT` | `moneda`, `estado`, `fuente`, `referencia_soporte` |
-| `JSONB` | `restricciones_financiacion` |
+| `JSONB` | `restricciones_financiacion` (formato en [MOTOR_PRESUPUESTAL.md](MOTOR_PRESUPUESTAL.md#restricciones-de-financiación)) |
 | `DATE` | `fecha` |
 | `TIMESTAMPTZ` | `created_at`, `updated_at` |
 
@@ -456,7 +460,7 @@ Registro de cambios de solo anexado. La correlación agrupa los pasos de una ope
 
 ### `outbox`
 
-Eventos para entrega posterior. Estados PENDIENTE, PROCESADO y ERROR. Intentos no negativos. Solo PROCESADO tiene fecha de procesamiento. La fase A no publica eventos.
+Eventos para entrega posterior. Estados PENDIENTE, PROCESADO y ERROR. Intentos no negativos. Solo PROCESADO tiene fecha de procesamiento. La Fase A no publica eventos. Desde la Fase B, cada registro de auditoría publica un evento en la misma transacción ([contrato](CONTRATOS_INTEGRACION.md#eventos-outbox-fase-b)).
 
 | Tipo | Columnas |
 |---|---|
@@ -467,3 +471,62 @@ Eventos para entrega posterior. Estados PENDIENTE, PROCESADO y ERROR. Intentos n
 | `TIMESTAMPTZ` | `created_at`, `processed_at` (opcional) |
 
 - `PK (event_id)`
+
+## Cambios de la Fase B (migraciones 002 y 003)
+
+La [migración 002](../database/migrations/002_budget_engine.sql) agrega lo necesario para el motor presupuestal sin modificar ni borrar datos de la Fase A. La [migración 003](../database/migrations/003_demo_auditor.sql) agrega un usuario sintético con rol AUDITOR. Las reglas que usan estas estructuras están en [MOTOR_PRESUPUESTAL.md](MOTOR_PRESUPUESTAL.md).
+
+| Migración | Cambio |
+|---|---|
+| 002 | Columnas `monto_retirado`, `registrado_por`, `verificado_por` y `habilitado_por` en `aportes` |
+| 002 | Tablas `operaciones`, `intentos_bloqueados` y `asignacion_aportes` |
+| 002 | `UNIQUE (emergencia_id, id)` en `asignaciones`, que permite la FK compuesta de `asignacion_aportes` |
+| 002 | Vista nueva `v_financiacion`. Se redefinen `v_presupuesto_rubros`, `v_presupuesto_emergencia` y `v_saldo_actores` para descontar retiros |
+| 002 | Vincula cada asignación demo con el único aporte habilitado de su actor (5 filas en `asignacion_aportes`) |
+| 002 | Índices `movimientos_aporte`, `auditoria_emergencia` y `alertas_presupuesto` (alertas no cerradas) |
+| 003 | Usuario `Usuario DEMO 8`, rol AUDITOR, UUID `9b05a923-daeb-51d7-9022-caae91162f78` (`demoId("usuario", 7)`). Solo se inserta si existe la emergencia demo. En una base vacía lo crea el seed. |
+
+### `operaciones`
+
+Registro de idempotencia de toda escritura del motor. La huella es el SHA-256 de usuario, tipo de operación y entrada normalizada. `respuesta` guarda el resultado confirmado que se devuelve ante un reintento con la misma clave. El ámbito nulo se usa solo para altas de actores y emergencias.
+
+| Tipo | Columnas |
+|---|---|
+| `UUID` | `id` (igual al `correlation_id` de la operación), `emergencia_id` (opcional), `usuario_id` |
+| `TEXT` | `clave`, `tipo`, `huella` |
+| `JSONB` | `respuesta` (opcional hasta confirmar) |
+| `TIMESTAMPTZ` | `created_at` |
+
+- `FK (emergencia_id) → emergencias(id)`
+- `FK (usuario_id) → usuarios(id)`
+- `PK (id)`
+- `UNIQUE NULLS NOT DISTINCT (emergencia_id, clave)`
+
+### `intentos_bloqueados`
+
+Evidencia de una reserva bloqueada que no puede guardarse como solicitud, por ejemplo un proveedor sin inscripción válida, que violaría una FK o el trigger de inscripción. Conserva la entrada y la decisión completas.
+
+| Tipo | Columnas |
+|---|---|
+| `UUID` | `id`, `emergencia_id`, `usuario_id` |
+| `JSONB` | `entrada`, `resultado` |
+| `TIMESTAMPTZ` | `created_at` |
+
+- `FK (id) → operaciones(id)`
+- `FK (emergencia_id) → emergencias(id)`
+- `FK (usuario_id) → usuarios(id)`
+- `PK (id)`
+
+### `asignacion_aportes`
+
+Qué aporte respalda cada asignación y por cuánto. `liberado` acumula lo devuelto por cancelaciones. Lo comprometido de un aporte es la suma de `monto - liberado`, y así un mismo recurso no se usa dos veces.
+
+| Tipo | Columnas |
+|---|---|
+| `UUID` | `emergencia_id`, `actor_id`, `asignacion_id`, `aporte_id` |
+| `NUMERIC(20,2)` | `monto` (> 0), `liberado` (`0 ≤ liberado ≤ monto`) |
+
+- `FK (emergencia_id, asignacion_id) → asignaciones(emergencia_id, id)`
+- `FK (emergencia_id, actor_id, aporte_id) → aportes(emergencia_id, actor_id, id)`
+- `PK (asignacion_id, aporte_id)`
+- Índice `respaldo_aporte (aporte_id)`

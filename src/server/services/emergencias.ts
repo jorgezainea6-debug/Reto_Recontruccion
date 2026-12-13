@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { key, label, reason, type Context } from "./base";
+import { key, label, reason, type Context, type Page } from "./base";
 import { write } from "./operacion";
 import { record } from "./auditoria";
 
@@ -24,8 +24,9 @@ export async function createEmergency(ctx: Context, input: z.infer<typeof newEme
   });
 }
 
-export async function listEmergencies(ctx: Context) {
+export async function listEmergencies(ctx: Context, { limite, desplazamiento }: Page) {
   return (await ctx.db.query(`SELECT e.* FROM escudo.emergencias e WHERE es_demo AND
     ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM escudo.aportes a WHERE a.emergencia_id=e.id AND a.actor_id=$1))
-    ORDER BY fecha_inicio DESC,codigo`, [ctx.user.rol === "ACTOR" ? ctx.user.actor_id : null])).rows;
+    ORDER BY fecha_inicio DESC,codigo LIMIT $2 OFFSET $3`,
+  [ctx.user.rol === "ACTOR" ? ctx.user.actor_id : null, limite, desplazamiento])).rows;
 }

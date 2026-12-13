@@ -1,11 +1,12 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { cap, money, amount, percent } from "../src/server/services/base";
+import { cap, money, amount, percent, page, scopedPage } from "../src/server/services/base";
 import { reservation } from "../src/server/services/asignaciones";
 import { distribute, restrictions } from "../src/server/services/financiacion";
 import { identify, issue, sessionId } from "../src/server/session";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { POST } from "../app/api/asignaciones/route";
+import { DELETE as cerrarSesion } from "../app/api/sesion/route";
 
 vi.mock("server-only",()=>({}));
 afterEach(()=>vi.unstubAllEnvs());
@@ -36,6 +37,13 @@ describe("cálculos y contratos",()=>{
     expect(distribute([{aporte_id:"a",disponible:"0.10"},{aporte_id:"b",disponible:"0.30"}],"0.30"))
       .toEqual([{aporte_id:"a",monto:"0.10"},{aporte_id:"b",monto:"0.20"}]);
   });
+  it("pagina los listados con límites acotados y valores por defecto",()=>{
+    expect(page.parse({})).toEqual({limite:100,desplazamiento:0});
+    expect(page.parse({limite:"25",desplazamiento:"50"})).toEqual({limite:25,desplazamiento:50});
+    for (const bad of [{limite:"0"},{limite:"501"},{limite:"1.5"},{desplazamiento:"-1"},{limite:"x"},{otro:"1"}])
+      expect(page.safeParse(bad).success).toBe(false);
+    expect(scopedPage.safeParse({limite:"10"}).success).toBe(false);
+  });
 });
 
 describe("sesiones de demostración",()=>{
@@ -62,6 +70,18 @@ describe("sesiones de demostración",()=>{
     } finally { vi.useRealTimers(); }
     vi.stubEnv("DEMO_MODE","false");
     expect(()=>identify(credential)).toThrow();
+  });
+  it("cierra la sesión borrando la cookie, incluso sin sesión vigente",async()=>{
+    const response=await cerrarSesion(new NextRequest("http://localhost/api/sesion",{method:"DELETE"}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ok:true,data:{sesion:"CERRADA"}});
+    const cookie=response.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/^escudo_demo=;/);
+    expect(cookie).toMatch(/Max-Age=0/i);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Path=\/api/);
+    const foreign=new NextRequest("http://localhost/api/sesion",{method:"DELETE",headers:{origin:"https://otro.invalid"}});
+    expect((await cerrarSesion(foreign)).status).toBe(403);
   });
   it("rechaza peticiones de otro origen antes de consultar datos",async()=>{
     vi.stubEnv("SESSION_SECRET",randomUUID());

@@ -1,7 +1,7 @@
 # Guía para el equipo · Fases A y B del backend
 
 **Para quién:** Persona 2 (datos, ClickHouse y modelos) y Persona 3 (frontend).
-**Rama:** `Backper1`, commit `cb722eb`.
+**Rama:** `Backper1`.
 **Fecha:** 12 de diciembre de 2026.
 
 Esta guía resume lo que se construyó y se ejecutó en el backend durante las fases A y B, y explica desde dónde puede continuar cada persona. Los detalles están en los documentos enlazados.
@@ -29,7 +29,7 @@ Las dos bases **no se sincronizan**. Un saldo que aparece en `/api/py/...` no es
 | Elemento | Dónde | Para qué |
 |---|---|---|
 | Migración 001 | [database/migrations/001_initial.sql](../database/migrations/001_initial.sql) | 21 tablas del esquema `escudo`, vistas de saldo, triggers de integridad y auditoría protegida contra modificaciones |
-| Escenario demo | [database/demo.ts](../database/demo.ts), [demo-ids.ts](../database/demo-ids.ts) | Emergencia `ESCUDO-DEMO-001` con 215 registros sintéticos. UUID reproducibles con `demoId("entidad", n)`. |
+| Escenario demo | [database/demo.ts](../database/demo.ts), [demo-ids.ts](../database/demo-ids.ts) | Emergencia `ESCUDO-DEMO-001` con 215 registros sintéticos (216 con el usuario auditor de la migración 003). UUID reproducibles con `demoId("entidad", n)`. |
 | Seed y verificación | [database/seed.ts](../database/seed.ts), [verify.ts](../database/verify.ts) | Carga idempotente y comprobación del cuadre inicial |
 | Scripts | [scripts/](../scripts/) | `migrate`, `check-db`, `verify-seed`, `setup-demo` y la protección del destino en `db.ts` |
 | Conexiones | [src/server/db/](../src/server/db/) | Pool PostgreSQL, cliente ClickHouse opcional y health check |
@@ -40,11 +40,12 @@ Las dos bases **no se sincronizan**. Un saldo que aparece en `/api/py/...` no es
 
 | Elemento | Dónde | Para qué |
 |---|---|---|
+| Migración 003 | [database/migrations/003_demo_auditor.sql](../database/migrations/003_demo_auditor.sql) | Usuario sintético con rol AUDITOR (solo lectura) |
 | Migración 002 | [database/migrations/002_budget_engine.sql](../database/migrations/002_budget_engine.sql) | Retiros de aportes, idempotencia (`operaciones`), intentos bloqueados, vínculo aporte-asignación y vista `v_financiacion` |
 | Servicios | [src/server/services/](../src/server/services/) | emergencias, actores, aportes, presupuesto, rubros, financiacion, evaluacion, asignaciones, auditoria, outbox, operacion y base |
 | HTTP y sesión | [src/server/http.ts](../src/server/http.ts), [session.ts](../src/server/session.ts) | Formato `{ok, data}` y `{ok, error}`, validación Zod y cookie firmada |
 | Endpoints | [app/api/](../app/api/) | 17 rutas: sesión, emergencias, actores, aportes, presupuesto, rubros, asignaciones y auditoría |
-| Pruebas | [tests/](../tests/) | 72 pruebas, entre ellas cuadre, bloqueos, concurrencia, idempotencia, cancelaciones y seguridad |
+| Pruebas | [tests/](../tests/) | 76 pruebas, entre ellas cuadre, bloqueos, concurrencia, idempotencia, cancelaciones y seguridad |
 | Documentación | [API.md](API.md), [MOTOR_PRESUPUESTAL.md](MOTOR_PRESUPUESTAL.md) | Contratos con ejemplos reales, fórmulas, reglas y limitaciones |
 
 ## 4. Qué se ejecutó y dónde
@@ -53,8 +54,9 @@ Las dos bases **no se sincronizan**. Un saldo que aparece en `/api/py/...` no es
 |---|---|---|
 | Migración 001 y seed | Neon, rama **development**, base `escudo` | 21 tablas y 215 registros demo |
 | Migración 002 | Neon, rama **development** | Aplicada el 12/12/2026 después de pasar todas las pruebas |
+| Migración 003 | Neon, rama **development** | Aplicada el 13/12/2026: 8 usuarios demo, cuadre intacto |
 | `db:verify` (solo lectura) | Neon development | Cuadre inicial intacto: "Integridad verificada" |
-| 72 pruebas | PostgreSQL **local aislado** (`escudo_test`) | 72/72. Las pruebas de escritura nunca usan Neon. |
+| 76 pruebas | PostgreSQL **local aislado** (`escudo_test`) | 76/76. Las pruebas de escritura nunca usan Neon. |
 | Demostración HTTP real | PostgreSQL local (`escudo_dev`) | Respuestas JSON documentadas en [API.md](API.md) |
 | `typecheck`, `lint` y `build` | Local | Sin errores |
 | Producción de Neon | — | **No se tocó** |
@@ -94,7 +96,7 @@ En `.env.local`:
    ```bash
    npx tsx scripts/setup-demo.ts
    ```
-   El script escribe en tu `.env.local` un mapa `DEMO_CREDENTIALS` con una credencial aleatoria para cada uno de los 7 usuarios demo. Esas credenciales solo sirven en tu servidor local. No hace falta pedirle las de nadie.
+   El script escribe en tu `.env.local` un mapa `DEMO_CREDENTIALS` con una credencial aleatoria para cada uno de los 8 usuarios demo. Si ya tenías un mapa, conserva tus credenciales y solo agrega las que falten. Esas credenciales solo sirven en tu servidor local. No hace falta pedirle las de nadie.
 
 Comprueba la conexión. Estos dos comandos **no escriben**:
 
@@ -119,9 +121,10 @@ npm run dev:web      # http://localhost:3000
 |---|---|---|
 | COORDINADOR | Usuario DEMO 6 | `9334359a-b695-5256-aab2-d6825c7afdf3` |
 | ACTOR | Usuarios DEMO 1 a 5 | `demoId("usuario", 0)` a `demoId("usuario", 4)` |
-| REVISOR | Usuario DEMO 7 | `demoId("usuario", 6)` |
+| REVISOR | Usuario DEMO 7 | `296096df-24c8-523e-852e-ede9e17670e2` |
+| AUDITOR (solo lectura) | Usuario DEMO 8 | `9b05a923-daeb-51d7-9022-caae91162f78` |
 
-Abre tu `.env.local`, toma de `DEMO_CREDENTIALS` el valor asociado al UUID del rol que quieras y envíalo a `POST /api/sesion` como `{"credencial": "…"}`. La respuesta crea una cookie HttpOnly válida por una hora. El navegador nunca envía el usuario ni el rol: el servidor los obtiene de la cookie.
+Abre tu `.env.local`, toma de `DEMO_CREDENTIALS` el valor asociado al UUID del rol que quieras y envíalo a `POST /api/sesion` como `{"credencial": "…"}`. La respuesta crea una cookie HttpOnly válida por una hora. Para cerrar sesión usa `DELETE /api/sesion`. El navegador nunca envía el usuario ni el rol: el servidor los obtiene de la cookie.
 
 UUID de la emergencia demo: `dd1d192d-8c35-5ca5-b2cd-25115aa9711c`.
 
@@ -153,6 +156,8 @@ Los contratos completos, los permisos y las respuestas reales están en [API.md]
 - Éxito: `{ "ok": true, "data": … }`. Error: `{ "ok": false, "error": { "code", "message", "details" } }`.
 - Necesita la cookie de sesión. Usa `fetch` del mismo origen con `credentials: "same-origin"`.
 - Pide siempre los datos con `cache: "no-store"` y vuelve a consultar presupuesto y rubros después de cada escritura.
+- Los listados (asignaciones, aportes, auditoría…) devuelven como máximo 100 filas por defecto. Usa `limite` (hasta 500) y `desplazamiento` para paginar.
+- Para cerrar sesión llama a `DELETE /api/sesion`.
 
 Lo más simple es crear un helper aparte, por ejemplo `useBackend`, sin cambiar `useApi`, porque otras páginas siguen usando FastAPI.
 
@@ -219,7 +224,7 @@ npm run db:migrate; npm run db:seed; npm run test
 
 ## 9. Reglas para seguir trabajando
 
-- **No edites** `001_initial.sql` ni `002_budget_engine.sql`: ya están aplicadas. Cualquier cambio de esquema va en una migración nueva (`003_…`), y hay que avisar a Persona 1.
+- **No edites** las migraciones `001`, `002` ni `003`: ya están aplicadas. Cualquier cambio de esquema va en una migración nueva (`004_…`), y hay que avisar a Persona 1.
 - No ejecutes migraciones ni seed sobre la rama de producción de Neon.
 - No subas `.env.local`, credenciales, URLs de conexión ni `DEMO_CREDENTIALS`.
 - El dinero se calcula con `NUMERIC` en PostgreSQL y con `decimal.js` en TypeScript, nunca con `Number` o `float`.
@@ -232,7 +237,6 @@ npm run db:migrate; npm run db:seed; npm run test
 - No se puede cancelar una asignación con facturas, recibidos o pagos vigentes, porque todavía no existe el ajuste documental.
 - Las restricciones de financiación solo admiten rubro y municipio.
 - La autenticación es de demostración: credenciales por usuario sintético, sin un proveedor de identidad real.
-- El seed no incluye un usuario con rol AUDITOR.
 - Todavía no existe el consumidor del outbox.
 - Las páginas actuales del frontend siguen leyendo FastAPI.
 

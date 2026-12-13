@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { D, authorize, command, emergency, key, money, positiveAmount, reason, requireRule, uuid, type Context } from "./base";
+import { D, authorize, command, emergency, key, money, positiveAmount, reason, requireRule, uuid, type Context, type Page } from "./base";
 import { problems, reconcile } from "./financiacion";
 import { snapshot } from "./presupuesto";
 import { purchase, assess } from "./evaluacion";
@@ -10,14 +10,15 @@ import { write } from "./operacion";
 export const reservation = purchase.extend({ clave_idempotencia:key, justificacion:reason });
 type RequestData = z.infer<typeof reservation>;
 
-export async function listAssignments(ctx:Context,{emergencia_id:id}:{emergencia_id:string}) {
+export async function listAssignments(ctx:Context,
+  {emergencia_id:id,limite,desplazamiento}:{emergencia_id:string}&Page) {
   await emergency(ctx,id);
   return (await ctx.db.query(`SELECT a.*,s.actor_id,s.rubro_id,s.producto_id,s.municipio_id,s.codigo
     FROM escudo.asignaciones a JOIN escudo.solicitudes s ON s.id=a.solicitud_id
     WHERE a.emergencia_id=$1 AND s.es_demo AND ($2::uuid IS NULL OR s.actor_id=$2)
     AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM escudo.alertas l WHERE l.solicitud_id=s.id))
-    ORDER BY a.created_at DESC,a.id`,[id,ctx.user.rol==="ACTOR" ? ctx.user.actor_id : null,
-    ctx.user.rol==="REVISOR"])).rows;
+    ORDER BY a.created_at DESC,a.id LIMIT $4 OFFSET $5`,[id,ctx.user.rol==="ACTOR" ? ctx.user.actor_id : null,
+    ctx.user.rol==="REVISOR",limite,desplazamiento])).rows;
 }
 
 export async function evaluate(ctx:Context,p:z.infer<typeof purchase>) {

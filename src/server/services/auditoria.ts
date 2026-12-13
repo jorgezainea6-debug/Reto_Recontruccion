@@ -1,7 +1,7 @@
 import { authorize, emergency, type Context } from "./base";
 import { publish } from "./outbox";
 import { z } from "zod";
-import { scope } from "./base";
+import { scopedPage } from "./base";
 
 export async function record(ctx: Context, emergencyId: string | null, action: string, entity: string,
   id: string, before: unknown, after: object, reason: string, payload: object = {}) {
@@ -20,8 +20,9 @@ export async function movement(ctx: Context, emergencyId: string, action: string
   [emergencyId,ref.actor_id,ref.aporte_id,ref.rubro_id,ctx.user.id,action,amount,before,after,reason]);
 }
 
-export const historyQuery = scope.extend({ tipo: z.enum(["auditoria","movimientos","observadas"]).default("auditoria") });
+export const historyQuery = scopedPage.extend({ tipo: z.enum(["auditoria","movimientos","observadas"]).default("auditoria") });
 export async function history(ctx: Context, input: z.infer<typeof historyQuery>) {
+  const window = [input.limite, input.desplazamiento];
   if (input.tipo === "observadas") {
     authorize(ctx,"COORDINADOR","AUDITOR","REVISOR");
     await emergency(ctx,input.emergencia_id);
@@ -30,12 +31,12 @@ export async function history(ctx: Context, input: z.infer<typeof historyQuery>)
       l.evidencia->>'operacion_id' AS operacion_id, l.evidencia->>'deficit' AS deficit
       FROM escudo.alertas l LEFT JOIN escudo.solicitudes s ON s.id=l.solicitud_id
       WHERE l.emergencia_id=$1 AND (s.es_demo OR (l.solicitud_id IS NULL AND l.evidencia->>'es_demo'='true'))
-      ORDER BY l.created_at DESC,l.id`,[input.emergencia_id])).rows;
+      ORDER BY l.created_at DESC,l.id LIMIT $2 OFFSET $3`,[input.emergencia_id,...window])).rows;
   }
   authorize(ctx,"COORDINADOR","AUDITOR");
   await emergency(ctx,input.emergencia_id);
   const sql = input.tipo === "movimientos" ?
-    "SELECT * FROM escudo.movimientos_presupuestales WHERE emergencia_id=$1 ORDER BY created_at DESC,id" :
-    "SELECT * FROM escudo.auditoria WHERE emergencia_id=$1 ORDER BY created_at DESC,id";
-  return (await ctx.db.query(sql,[input.emergencia_id])).rows;
+    "SELECT * FROM escudo.movimientos_presupuestales WHERE emergencia_id=$1 ORDER BY created_at DESC,id LIMIT $2 OFFSET $3" :
+    "SELECT * FROM escudo.auditoria WHERE emergencia_id=$1 ORDER BY created_at DESC,id LIMIT $2 OFFSET $3";
+  return (await ctx.db.query(sql,[input.emergencia_id,...window])).rows;
 }

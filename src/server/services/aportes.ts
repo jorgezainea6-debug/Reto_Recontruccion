@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { D, authorize, command, emergency, label, money, positiveAmount, requireRule, uuid, type Context } from "./base";
+import { D, authorize, command, emergency, label, money, positiveAmount, requireRule, uuid, type Context, type Page } from "./base";
 import { write } from "./operacion";
 import { record, movement } from "./auditoria";
 import { problems, reconcile, restrictions, validateDestination, worsens } from "./financiacion";
@@ -17,13 +17,15 @@ type Change = z.infer<typeof newContribution> | z.infer<typeof transition>;
 type Contribution = { id:string; actor_id:string; estado:string; monto:string; monto_retirado:string;
   referencia_soporte:string; verificado_por:string|null; restricciones_financiacion:unknown };
 
-export async function listContributions(ctx: Context, { emergencia_id:id }: { emergencia_id:string }) {
+export async function listContributions(ctx: Context,
+  { emergencia_id:id, limite, desplazamiento }: { emergencia_id:string } & Page) {
   authorize(ctx,"ACTOR","COORDINADOR","AUDITOR");
   await emergency(ctx,id);
   return (await ctx.db.query(`SELECT a.*,f.neto,f.comprometido FROM escudo.aportes a
     JOIN escudo.v_financiacion f ON f.id=a.id JOIN escudo.actores t ON t.id=a.actor_id
     WHERE a.emergencia_id=$1 AND t.es_demo AND ($2::uuid IS NULL OR a.actor_id=$2)
-    ORDER BY a.fecha,a.id`,[id,ctx.user.rol === "ACTOR" ? ctx.user.actor_id : null])).rows;
+    ORDER BY a.fecha,a.id LIMIT $3 OFFSET $4`,
+  [id,ctx.user.rol === "ACTOR" ? ctx.user.actor_id : null,limite,desplazamiento])).rows;
 }
 
 async function trace(ctx:Context,input:Change,action:string,before:Contribution|null,after:Contribution,

@@ -70,9 +70,11 @@ export async function seedDemo(client: PoolClient) {
     id: id("actor", i), nit: `DEMO-A-${i+1}`, nombre: name + " DEMO", tipo: type,
     ...location(i), estado: "ACTIVO", ...demo,
   })));
-  await insert(client, "usuarios", series(7).map(i => ({
+  // El usuario 7 (AUDITOR) coincide con la migración 003 para bases pobladas antes de existir.
+  await insert(client, "usuarios", series(8).map(i => ({
     id: id("usuario", i), actor_id: i < 5 ? id("actor", i) : null, nombre: `Usuario DEMO ${i+1}`,
-    correo: `usuario${i+1}@escudo.invalid`, rol: i < 5 ? "ACTOR" : i === 5 ? "COORDINADOR" : "REVISOR", ...demo,
+    correo: `usuario${i+1}@escudo.invalid`,
+    rol: i < 5 ? "ACTOR" : i === 5 ? "COORDINADOR" : i === 6 ? "REVISOR" : "AUDITOR", ...demo,
   })));
 
   const contributions = actors.map(([, , amount], i) => ({

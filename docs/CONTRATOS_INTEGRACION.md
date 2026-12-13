@@ -169,7 +169,7 @@ Estos son los conteos comprobados con `npm run db:verify` tras la primera carga 
 |---|---:|---|---:|
 | emergencias | 1 | solicitudes | 30 |
 | actores | 5 | asignaciones | 5 |
-| usuarios | 7 | facturas | 5 |
+| usuarios | 7 (8 con la migración 003) | facturas | 5 |
 | aportes | 5 | recibidos | 4 |
 | rubros | 6 | pagos | 3 |
 | movimientos_presupuestales | 10 | alertas | 10 |
@@ -177,6 +177,6 @@ Estos son los conteos comprobados con `npm run db:verify` tras la primera carga 
 | proveedor_emergencia | 20 | politicas | 2 |
 | productos | 10 | auditoria | 22 |
 | municipios | 8 | outbox | 0 |
-| necesidades | 40 | schema_migrations | 1 (2 tras la Fase B) |
+| necesidades | 40 | schema_migrations | 1 (3 tras la Fase B) |
 
-La migración 002 añade las tablas `operaciones`, `intentos_bloqueados` y `asignacion_aportes` (5 filas que vinculan las asignaciones demo con su aporte), y la vista `v_financiacion`.
+La migración 002 añade las tablas `operaciones`, `intentos_bloqueados` y `asignacion_aportes` (5 filas que vinculan las asignaciones demo con su aporte), y la vista `v_financiacion`. La migración 003 agrega el usuario sintético `Usuario DEMO 8` con rol AUDITOR.
