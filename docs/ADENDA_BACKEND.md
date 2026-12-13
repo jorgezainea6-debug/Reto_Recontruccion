@@ -58,7 +58,7 @@ Lectura con la instantánea REPEATABLE READ de solo lectura que usan todos los G
 | Ruta | Cambio |
 |---|---|
 | `POST /api/asignaciones`, `/evaluar` | Nuevo motivo `DISTRIBUCION_INVALIDA` |
-| `GET /api/proveedores` | `clasificacion: { categorias: [NUEVO_EN_EMERGENCIA, HISTORIAL_INSUFICIENTE, ANOMALIA_ESTADISTICA, VALIDACION_DOCUMENTAL_PENDIENTE, DOCUMENTALMENTE_INVALIDO, INHABILIDAD_CONFIRMADA], puede_operar }`, además de `cupo_reducido`, `cupo_objetivo` y `motivos_cupo_reducido` |
+| `GET /api/proveedores` | `clasificacion: { categorias: [NUEVO_EN_EMERGENCIA, HISTORIAL_INSUFICIENTE, ANOMALIA_ESTADISTICA, VALIDACION_DOCUMENTAL_PENDIENTE, DOCUMENTALMENTE_INVALIDO, INHABILIDAD_CONFIRMADA], puede_operar }`, además de `cupo_reducido`, `cupo_objetivo`, `motivos_cupo_reducido` e `incrementos_cupo` (lista en orden: `recibido_id`, `factura_id`, `cantidad_recibida`, `valor_entregado`, `cupo_anterior`, `cupo_nuevo`, `cupo_objetivo`, `fecha`, `politica`; sin usuario ni justificación, que quedan en la auditoría) |
 | `POST /api/recibidos/validar` | `cupo` agrega `cantidad_recibida`, `precio_unitario`, `factor_incremento`, `usuario_id` y `justificacion` |
 | `POST /api/facturas` | `senales_estadisticas`; nuevas observaciones `FACTURA_MULTILINEA`, `TOTAL_EXTRAIDO_DISTINTO`, `TOTALES_INCONSISTENTES` y `MONEDA_DISTINTA` (estado REVISION). Con `ML_API_URL` configurada, el servidor extrae siempre el soporte; `extraccion_asistida` sigue indicando si el usuario partió de la extracción |
 | `POST /api/pagos/evaluar`, `/api/pagos` | `alertas_estadisticas` (separadas de `motivos`), `aviso` de pago simulado y nuevo motivo `CONCILIACION_INCONSISTENTE` |

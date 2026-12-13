@@ -156,6 +156,13 @@ describe.skipIf(!url)("adenda: PostgreSQL local escudo_test", () => {
     expect(after.rubros.map(x => x.tope)).toEqual(before.rubros.map(x => x.tope));
     // Cuenta de cupo: asignado vigente acumulado; una cancelación libera cupo disponible sin tocar el autorizado.
     expect(await sup()).toMatchObject({ cupo_autorizado: "10900000.00", asignado_acumulado: "1500000.00", cupo_disponible: "9400000.00" });
+    // Historial para la UI (Persona 3): objetivo, motivos e incrementos, sin usuario ni justificación.
+    const listed = await sup();
+    expect(listed).toMatchObject({ cupo_objetivo: "20000000.00", motivos_cupo_reducido: ["INSCRIPCION_TARDIA"],
+      incrementos_cupo: [{ recibido_id: rec.recibido.id, cupo_anterior: "10000000.00", cupo_nuevo: "10900000.00",
+        valor_entregado: "900000.00", politica: "cupo-progresivo-v1" }] });
+    expect(listed.incrementos_cupo[0]).not.toHaveProperty("usuario_id");
+    expect(listed.incrementos_cupo[0]).not.toHaveProperty("justificacion");
     const extra = await approve(await reserve(next(c), order({ proveedor_id: p.proveedor_id, cantidad: "2000" })) as Record<string, unknown>);
     expect(extra.estado).toBe("ASIGNADA");
     expect(await sup()).toMatchObject({ asignado_acumulado: "4500000.00", cupo_disponible: "6400000.00" });

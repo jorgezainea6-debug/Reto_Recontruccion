@@ -53,7 +53,13 @@ export async function listSuppliers(ctx: Context, p: z.infer<typeof scopedPage>)
     c.asignado_acumulado,c.cupo_disponible,c.pagado,pe.evidencia_validacion->'rues' AS rues,
     pe.evidencia_validacion->'modelo' AS modelo,pe.evidencia_validacion->>'inscripcion_tardia' AS inscripcion_tardia,
     pe.evidencia_validacion->'cupo_reducido' AS cupo_reducido,pe.evidencia_validacion->'cupo_objetivo' AS cupo_objetivo,
-    pe.evidencia_validacion->'motivos_cupo_reducido' AS motivos_cupo_reducido
+    pe.evidencia_validacion->'motivos_cupo_reducido' AS motivos_cupo_reducido,
+    -- Historial del cupo progresivo para la UI, sin usuario ni justificación (están en la auditoría).
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('recibido_id',i->'recibido_id','factura_id',i->'factura_id',
+      'cantidad_recibida',i->'cantidad_recibida','valor_entregado',i->'valor_entregado','cupo_anterior',i->'cupo_anterior',
+      'cupo_nuevo',i->'cupo_nuevo','cupo_objetivo',i->'cupo_objetivo','fecha',i->'fecha','politica',i->'politica')
+      ORDER BY n),'[]'::jsonb) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(pe.evidencia_validacion->'incrementos_cupo')='array'
+      THEN pe.evidencia_validacion->'incrementos_cupo' ELSE '[]'::jsonb END) WITH ORDINALITY AS x(i,n)) AS incrementos_cupo
     FROM escudo.proveedor_emergencia pe JOIN escudo.proveedores v ON v.id=pe.proveedor_id
     LEFT JOIN escudo.v_cupo_proveedores c ON c.emergencia_id=pe.emergencia_id AND c.proveedor_id=pe.proveedor_id
     WHERE pe.emergencia_id=$1 AND v.es_demo ORDER BY pe.created_at,v.nit LIMIT $2 OFFSET $3`,
