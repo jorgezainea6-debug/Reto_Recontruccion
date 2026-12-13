@@ -1,6 +1,6 @@
 # 🛡️ ESCUDO RECONSTRUCCIÓN
 
-> **¿Llegas nuevo al backend?** Empieza por la [guía del equipo de las fases A y B](docs/GUIA_EQUIPO_FASES_A_B.md).
+> **¿Llegas nuevo al backend?** Empieza por la [guía del equipo de las fases A y B](docs/GUIA_EQUIPO_FASES_A_B.md). El [historial del backend](docs/HISTORIAL_BACKEND.md) registra qué se hizo, ejecutó y verificó en cada entrega.
 >
 > **Backend de las fases A y B en TypeScript** · Consulta la [configuración de Neon y los contratos de integración](docs/CONTRATOS_INTEGRACION.md) y el [modelo relacional](docs/MODELO_DATOS.md).
 > Los comandos `npm run db:*` usan el esquema `escudo` y `.env.local`. Las instrucciones de FastAPI y Docker de este README corresponden al modelo anterior en `public`.

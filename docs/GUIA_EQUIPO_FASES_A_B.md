@@ -257,5 +257,6 @@ npm run db:migrate; npm run db:seed; npm run test
 | [MOTOR_PRESUPUESTAL.md](MOTOR_PRESUPUESTAL.md) | Fórmulas, estados, redondeo, contingencia, concurrencia, idempotencia y cancelaciones |
 | [MODELO_DATOS.md](MODELO_DATOS.md) | Tablas, relaciones y diccionario de datos |
 | [CONTRATOS_INTEGRACION.md](CONTRATOS_INTEGRACION.md) | Preparación del entorno, formatos, outbox y conteos iniciales |
+| [HISTORIAL_BACKEND.md](HISTORIAL_BACKEND.md) | Qué se hizo, ejecutó y verificó en cada entrega, y el estado de cada base de datos |
 
 Si tienes dudas sobre el backend o necesitas las URLs de conexión, escríbele a Persona 1.
