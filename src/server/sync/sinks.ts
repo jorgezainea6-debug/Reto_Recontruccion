@@ -13,12 +13,21 @@ export function eventSalt(env: Partial<Record<string, string>> = process.env) {
   const salt = env.EVENTOS_SAL_USUARIOS ?? "";
   return salt.length >= 32 ? salt : null;
 }
+// Adenda 6: el NIT o documento del proveedor (puede ser una persona natural) tampoco sale en claro; viaja anidado en
+// la señal del Modelo 2. Se reemplaza por nit_huella = HMAC-SHA256(sal, NIT normalizado). Los análisis agrupan por
+// proveedor_id (UUID interno), que no identifica a nadie fuera del sistema.
+const documentKey = /^(nit|nit_emisor|nit_proveedor)$/;
+const mac = (salt: string | null, scope: string, v: string | null) =>
+  v && salt ? createHmac("sha256", salt).update(scope + v).digest("hex") : null;
 export function pseudonymize(value: unknown, salt: string | null): unknown {
   if (Array.isArray(value)) return value.map(v => pseudonymize(v, salt));
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => userKey.test(k) && (typeof v === "string" || v === null)
-    ? [k.replace(/_id$/, "") + "_huella", v && salt ? createHmac("sha256", salt).update("escudo-usuario-v1|" + v).digest("hex") : null]
-    : [k, pseudonymize(v, salt)]));
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => {
+    if (typeof v !== "string" && v !== null) return [k, pseudonymize(v, salt)];
+    if (userKey.test(k)) return [k.replace(/_id$/, "") + "_huella", mac(salt, "escudo-usuario-v1|", v)];
+    if (documentKey.test(k)) return [k + "_huella", mac(salt, "escudo-nit-v1|", v && v.toUpperCase().replace(/[^0-9A-Z]/g, ""))];
+    return [k, v];
+  }));
 }
 
 const row = (e: OutboxEvent, salt: string | null) => ({

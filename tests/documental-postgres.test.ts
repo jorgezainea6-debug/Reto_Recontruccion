@@ -240,10 +240,18 @@ describe.skipIf(!url)("Fase C: control documental con PostgreSQL y rollback por 
         { campo: "precio_unitario", tipo: "DIGITADO", extraido: null, registrado: f.precio_unitario }] });
       const { rows: [event] } = await db.query(`SELECT payload FROM escudo.outbox WHERE tipo_evento='FACTURA_REGISTRADA'
         AND payload->>'factura_id'=$1`, [r.factura.id]);
-      expect(event.payload.extraccion).toEqual({ estado: "EXTRAIDA", campos_corregidos: ["numero", "precio_unitario"] });
+      // Adenda 3: el total del documento (99) no coincide con el valor registrado: queda en revisión con alerta.
+      expect(event.payload.extraccion).toEqual({ estado: "EXTRAIDA", campos_corregidos: ["numero", "precio_unitario"],
+        lineas: 1, observaciones: ["TOTAL_EXTRAIDO_DISTINTO"], senales_estadisticas: [] });
+      expect(r.estado).toBe("REVISION");
+      const { rows: [stored] } = await db.query(`SELECT estado,hash_sha256,campos_extraidos,valores_registrados,correcciones,
+        usuario_id FROM escudo.extracciones_factura WHERE factura_id=$1`, [r.factura.id]);
+      expect(stored).toMatchObject({ estado: "EXTRAIDA", hash_sha256: hash, usuario_id: actor.user.id,
+        campos_extraidos: { numero: { valor: "FE-9999" } }, valores_registrados: { numero: "FE-1002" } });
+      expect(stored.correcciones.map((c: { campo: string }) => c.campo)).toEqual(["numero", "precio_unitario"]);
       // Una respuesta que no corresponde al archivo recibido no se toma como evidencia.
       const otra = { estado: "EXTRAIDA" as const, version: "0.1.0", formato: "PDF_TEXTO", sha256: "0".repeat(64),
-        campos: {}, linea_unica: null, requiere_correccion_manual: [] };
+        campos: {}, linea_unica: null, requiere_correccion_manual: [], lineas: [], comparacion_precios: [], moneda: null };
       expect(extractionEvidence(otra, f, hash)).toMatchObject({ estado: "NO_CORRESPONDE", motivo: "HUELLA_DISTINTA", correcciones: [] });
     } finally { vi.unstubAllGlobals(); }
   });

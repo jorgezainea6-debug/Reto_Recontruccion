@@ -108,3 +108,11 @@ El script se niega a usar Neon salvo con `DEMO_PERMITIR_NEON_DEVELOPMENT=si` y u
 5. `/facturas` tiene las pestañas de facturas, recibidos, pagos y conciliación.
 6. `/auditoria` y `/territorial` muestran la auditoría, la cobertura y la equidad.
 7. `/laboratorio` y `/demo` son de Persona 2 y consultan la API Python en solo lectura.
+
+## Adenda
+
+Antes de la demo con esta rama:
+- Aplicar la migración 007 en la base de la demo.
+- Para la aceptación de Persona 2, usar una base recién sembrada: los criterios dependen del saldo inicial de AGUA.
+
+Para mostrar el impacto: `GET /api/impacto?emergencia_id=…` con COORDINADOR o AUDITOR. Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).

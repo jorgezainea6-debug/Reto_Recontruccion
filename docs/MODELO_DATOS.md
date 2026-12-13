@@ -589,3 +589,14 @@ Las filas heredadas tienen `documento_id` nulo y se muestran como `LEGADO_DEMO_S
 |---|---|
 | `escudo_test` y `escudo_dev` (locales) | 001 a 006 |
 | Neon development | 001 a 006 (004–006 aplicadas el 13/12/2026; cuadre verificado antes y después) |
+
+## Cambios de la adenda (migración 007)
+
+`escudo.extracciones_factura` es la evidencia de la extracción asistida, una fila por factura:
+- `campos_extraidos`, `lineas_extraidas` y `comparacion_precios`: lo que leyó el extractor de Persona 2.
+- `valores_registrados` y `correcciones`: lo que registró el usuario, con `usuario_id` y `created_at`.
+- `controles`: observaciones y homologación de impuestos.
+- `hash_sha256` y `documento_id`: vínculo con el soporte.
+
+Un disparador la hace de solo anexar. La migración solo crea objetos nuevos. Está aplicada en `escudo_test` y
+`escudo_dev` locales, **no** en Neon. Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).

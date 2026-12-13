@@ -233,3 +233,11 @@ Estos son los conteos comprobados con `npm run db:verify` tras la primera carga 
 | necesidades | 40 | schema_migrations | 1 (3 tras la Fase B) |
 
 La migración 002 añade las tablas `operaciones`, `intentos_bloqueados` y `asignacion_aportes` (5 filas que vinculan las asignaciones demo con su aporte), y la vista `v_financiacion`. La migración 003 agrega el usuario sintético `Usuario DEMO 8` con rol AUDITOR.
+
+## Adenda: contratos nuevos
+
+`GET /api/impacto` y los campos aditivos están documentados en [ADENDA_BACKEND.md](ADENDA_BACKEND.md) §2.
+
+Eventos outbox: el NIT anidado (p. ej. `modelos.proveedor.nit`) sale hacia ClickHouse como `nit_huella`, un
+HMAC-SHA256 con la sal `EVENTOS_SAL_USUARIOS`. `FACTURA_REGISTRADA.extraccion` agrega `lineas`, `observaciones` y
+`senales_estadisticas`.

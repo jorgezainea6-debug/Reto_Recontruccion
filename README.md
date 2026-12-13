@@ -254,3 +254,8 @@ modelo, ficha = cargar_modelo("anomalias-proveedores", version="v0.1.0")   # o "
   - Toda operación monetaria va en una transacción con su registro de **auditoría**.
   - Datos sintéticos y verificaciones simuladas se **marcan siempre** como tales.
 - Asignaciones **vigentes** (consumen saldo): `APROBADA`, `RETENIDA`, `PAGADA`.
+
+## Adenda obligatoria
+
+Estado, contratos nuevos (`GET /api/impacto`), migración 007 y matriz de los 20 criterios:
+[docs/ADENDA_BACKEND.md](docs/ADENDA_BACKEND.md).

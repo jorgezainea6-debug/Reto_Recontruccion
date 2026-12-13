@@ -117,19 +117,26 @@ async function raiseQuota(ctx: Context, p: { emergencia_id: string; justificacio
     WHERE pe.emergencia_id=$1 AND pe.proveedor_id=$2 FOR UPDATE OF pe`, [p.emergencia_id, a.proveedor_id, receipt.factura_id]);
   const ev = pe?.evidencia_validacion ?? {};
   if (!pe || !ev.cupo_reducido || !ev.cupo_objetivo) return null;
+  // Adenda 2: una misma entrega nunca incrementa el cupo dos veces (además de la transición PENDIENTE → VALIDADO).
+  const previos: Array<{ recibido_id: string }> = ev.incrementos_cupo ?? [];
+  if (previos.some(i => i.recibido_id === receipt.id)) return null;
   const entregado = new D(receipt.cantidad_recibida).times(pe.precio_unitario).toDecimalPlaces(2, D.ROUND_DOWN);
   const nuevo = increasedQuota(pe.cupo_autorizado, ev.cupo_objetivo, entregado.toFixed(2));
   if (nuevo.lte(pe.cupo_autorizado)) return null;
-  const detalle = { recibido_id: receipt.id, factura_id: receipt.factura_id, valor_entregado: entregado.toFixed(2),
+  // El incremento solo amplía el límite del proveedor: no crea financiación ni cambia topes de rubros.
+  const detalle = { recibido_id: receipt.id, factura_id: receipt.factura_id, cantidad_recibida: receipt.cantidad_recibida,
+    precio_unitario: pe.precio_unitario, valor_entregado: entregado.toFixed(2),
     cupo_anterior: pe.cupo_autorizado, cupo_nuevo: nuevo.toFixed(2), cupo_objetivo: ev.cupo_objetivo,
-    fecha: new Date().toISOString(), politica: quotaPolicy.version };
+    fecha: new Date().toISOString(), politica: quotaPolicy.version, factor_incremento: quotaPolicy.factor_incremento,
+    usuario_id: ctx.user.id, justificacion: p.justificacion };
   const completo = nuevo.gte(ev.cupo_objetivo);
   const evidence = { ...ev, cupo_reducido: !completo, incrementos_cupo: [...(ev.incrementos_cupo ?? []), detalle] };
   await ctx.db.query(`UPDATE escudo.proveedor_emergencia SET cupo_autorizado=$2,evidencia_validacion=$3 WHERE id=$1`,
     [pe.id, nuevo.toFixed(2), evidence]);
   await record(ctx, p.emergencia_id, "CUPO_INCREMENTADO", "proveedor_emergencia", pe.id,
     { cupo_autorizado: pe.cupo_autorizado }, { cupo_autorizado: nuevo.toFixed(2), cupo_objetivo: ev.cupo_objetivo },
-    p.justificacion, { proveedor_id: a.proveedor_id, ...detalle, version_politica: quotaPolicy.version });
+    p.justificacion, { proveedor_id: a.proveedor_id, ...detalle, justificacion: undefined,
+      version_politica: quotaPolicy.version });
   return detalle;
 }
 

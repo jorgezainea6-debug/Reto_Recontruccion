@@ -10,6 +10,7 @@ import { registerInvoice, reviewInvoice } from "../src/server/services/facturas"
 import { registerReceipt, reviewReceipt } from "../src/server/services/recibidos";
 import { simulatePayment } from "../src/server/services/pagos";
 import { testPool, context, next, cmd, url } from "./budget-fixtures";
+import { demoId } from "../database/demo-ids";
 import { bill, delivery, isolatedEmergency, ok } from "./documental-fixtures";
 
 vi.mock("server-only", () => ({}));
@@ -176,6 +177,49 @@ describe.skipIf(!url)("Fase C: concurrencia documental en escudo_test", () => {
         WHERE emergencia_id=$1`, [s.e]);
       expect(b.m).toEqual(["FINANCIACION_SIN_RESPALDO"]);
     }
+  });
+
+  // Adenda 2: proveedor con cupo reducido (20 M, objetivo 40 M) y dos constancias de 4.000 u (6 M c/u) pendientes.
+  async function reducedQuota() {
+    const s = await scenario("facturada");
+    const receipts = await withTransaction(async db => {
+      await db.query(`UPDATE escudo.proveedor_emergencia SET cupo_autorizado=20000000,
+        evidencia_validacion=evidencia_validacion||'{"cupo_reducido":true,"cupo_objetivo":"40000000.00","incrementos_cupo":[]}'
+        WHERE emergencia_id=$1 AND proveedor_id=$2`, [s.e, demoId("proveedor")]);
+      const actor = await context(db, 0);
+      const out: string[] = [];
+      for (let i = 0; i < 2; i++) out.push(ok(await registerReceipt(next(actor), delivery(s.factura, "4000", {}, s.e))).recibido.id);
+      return out;
+    }, pool);
+    const quota = async () => (await pool.query(`SELECT cupo_autorizado,
+      evidencia_validacion->'incrementos_cupo' AS inc FROM escudo.proveedor_emergencia
+      WHERE emergencia_id=$1 AND proveedor_id=$2`, [s.e, demoId("proveedor")])).rows[0];
+    return { ...s, receipts, quota };
+  }
+  const validate = (e: string, recibido_id: string) =>
+    as(6, c => reviewReceipt(c, { ...cmd(e), recibido_id, decision: "APROBAR" }));
+
+  it("adenda 2: dos entregas validadas a la vez incrementan el cupo en serie, sin perder ni duplicar", async () => {
+    const s = await reducedQuota();
+    const outcomes = await race(lock(s.e), s.receipts.map(r => validate(s.e, r)));
+    expect(outcomes).toEqual(["VALIDADO", "VALIDADO"]);
+    const q = await s.quota();
+    expect(q.cupo_autorizado).toBe("32000000.00");
+    expect(q.inc.map((x: { recibido_id: string }) => x.recibido_id).sort()).toEqual([...s.receipts].sort());
+    expect(q.inc.map((x: { cupo_anterior: string }) => x.cupo_anterior)).toEqual(["20000000.00", "26000000.00"]);
+  });
+
+  it("adenda 2: la misma entrega validada dos veces a la vez incrementa una sola vez", async () => {
+    const s = await reducedQuota();
+    const job = validate(s.e, s.receipts[0]);
+    const outcomes = await race(lock(s.e), [job, job]);
+    expect(outcomes).toEqual(["VALIDADO", "TRANSICION_INVALIDA"]);
+    const q = await s.quota();
+    expect(q.cupo_autorizado).toBe("26000000.00");
+    expect(q.inc).toHaveLength(1);
+    const { rows: [a] } = await pool.query(`SELECT count(*)::int AS n FROM escudo.auditoria
+      WHERE accion='CUPO_INCREMENTADO' AND emergencia_id=$1`, [s.e]);
+    expect(a.n).toBe(1);
   });
 
   it("30: un fallo técnico antes del COMMIT revierte pago, movimiento, auditoría, eventos y operación", async () => {

@@ -408,3 +408,14 @@ Respuestas reales del 13/12/2026, con el FastAPI local y la emergencia `DEMO-D9`
 - DEMO-P-15: `409`, `REVISION`, proveedor `REAL/ATIPICO/REVISION`, percentil 0,9967, con señales como «96% de su valor en un solo contrato».
 
 El recorrido completo está en [GUIA_DEMO.md](GUIA_DEMO.md).
+
+## Adenda (rama `backend/adenda`, solo local)
+
+Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).
+
+- **Nuevo:** `GET /api/impacto?emergencia_id=` (COORDINADOR, REVISOR, AUDITOR). Indicadores monetarios por
+  obligación única: asignado, facturado y pagado separados; observado, retenido y bloqueado; ahorro solo con
+  evidencia; recuperado `NO_DISPONIBLE`.
+- **Aditivo:** motivo `DISTRIBUCION_INVALIDA` en asignaciones; `clasificacion` en `GET /api/proveedores`;
+  `senales_estadisticas` y observaciones `FACTURA_MULTILINEA`, `TOTAL_EXTRAIDO_DISTINTO`, `TOTALES_INCONSISTENTES` y
+  `MONEDA_DISTINTA` en `POST /api/facturas`; `alertas_estadisticas` y motivo `CONCILIACION_INCONSISTENTE` en pagos.

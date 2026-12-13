@@ -25,18 +25,48 @@ export function increasedQuota(actual: string, objetivo: string, entregado: stri
   return D.min(next, new D(objetivo));
 }
 
+// Adenda 2: categorías distintas que no se mezclan. NUEVO e HISTORIAL_INSUFICIENTE solo reducen el cupo inicial
+// (prudencia, no sospecha); ANOMALIA_ESTADISTICA envía a revisión; DOCUMENTALMENTE_INVALIDO e INHABILIDAD_CONFIRMADA
+// son las únicas que impiden operar. Ninguna categoría estadística equivale a fraude.
+export type SupplierState = { estado_validacion: string; inhabilidad_confirmada: boolean;
+  evidencia_validacion?: { inscripcion_tardia?: boolean; motivos_cupo_reducido?: string[];
+    modelo?: { estado?: string } } | null };
+export function supplierCategories(r: SupplierState) {
+  const ev = r.evidencia_validacion ?? {};
+  const reasons = ev.motivos_cupo_reducido ?? [];
+  const out: string[] = [];
+  if (ev.inscripcion_tardia || reasons.includes("INSCRIPCION_TARDIA")) out.push("NUEVO_EN_EMERGENCIA");
+  if (reasons.includes("HISTORIAL_INSUFICIENTE")) out.push("HISTORIAL_INSUFICIENTE");
+  if (ev.modelo?.estado === "ATIPICO") out.push("ANOMALIA_ESTADISTICA");
+  if (r.inhabilidad_confirmada || r.estado_validacion === "INHABILITADO") out.push("INHABILIDAD_CONFIRMADA");
+  else if (r.estado_validacion === "PENDIENTE") out.push("VALIDACION_DOCUMENTAL_PENDIENTE");
+  else if (r.estado_validacion !== "VALIDADO") out.push("DOCUMENTALMENTE_INVALIDO");
+  return { categorias: out, puede_operar: r.estado_validacion === "VALIDADO" && !r.inhabilidad_confirmada };
+}
+
 export const supplierQuery = scopedPage;
 export async function listSuppliers(ctx: Context, p: z.infer<typeof scopedPage>) {
   await emergency(ctx, p.emergencia_id);
-  return (await ctx.db.query(`SELECT v.id AS proveedor_id,v.nit,v.razon_social,v.fecha_constitucion,v.departamento,
+  const rows = (await ctx.db.query(`SELECT v.id AS proveedor_id,v.nit,v.razon_social,v.fecha_constitucion,v.departamento,
     v.municipio,v.tamano,pe.fecha_inscripcion,pe.estado_validacion,pe.existencia_legal,pe.rut_validado,
     pe.inhabilidad_confirmada,pe.beneficiarios_finales_verificados,pe.origen_validacion,pe.cupo_autorizado,
     c.asignado_acumulado,c.cupo_disponible,c.pagado,pe.evidencia_validacion->'rues' AS rues,
-    pe.evidencia_validacion->'modelo' AS modelo,pe.evidencia_validacion->>'inscripcion_tardia' AS inscripcion_tardia
+    pe.evidencia_validacion->'modelo' AS modelo,pe.evidencia_validacion->>'inscripcion_tardia' AS inscripcion_tardia,
+    pe.evidencia_validacion->'cupo_reducido' AS cupo_reducido,pe.evidencia_validacion->'cupo_objetivo' AS cupo_objetivo,
+    pe.evidencia_validacion->'motivos_cupo_reducido' AS motivos_cupo_reducido,
+    -- Historial del cupo progresivo para la UI, sin usuario ni justificación (están en la auditoría).
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('recibido_id',i->'recibido_id','factura_id',i->'factura_id',
+      'cantidad_recibida',i->'cantidad_recibida','valor_entregado',i->'valor_entregado','cupo_anterior',i->'cupo_anterior',
+      'cupo_nuevo',i->'cupo_nuevo','cupo_objetivo',i->'cupo_objetivo','fecha',i->'fecha','politica',i->'politica')
+      ORDER BY n),'[]'::jsonb) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(pe.evidencia_validacion->'incrementos_cupo')='array'
+      THEN pe.evidencia_validacion->'incrementos_cupo' ELSE '[]'::jsonb END) WITH ORDINALITY AS x(i,n)) AS incrementos_cupo
     FROM escudo.proveedor_emergencia pe JOIN escudo.proveedores v ON v.id=pe.proveedor_id
     LEFT JOIN escudo.v_cupo_proveedores c ON c.emergencia_id=pe.emergencia_id AND c.proveedor_id=pe.proveedor_id
     WHERE pe.emergencia_id=$1 AND v.es_demo ORDER BY pe.created_at,v.nit LIMIT $2 OFFSET $3`,
   [p.emergencia_id, p.limite, p.desplazamiento])).rows;
+  return rows.map(r => ({ ...r, clasificacion: supplierCategories({ estado_validacion: r.estado_validacion,
+    inhabilidad_confirmada: r.inhabilidad_confirmada, evidencia_validacion: { inscripcion_tardia: r.inscripcion_tardia === "true",
+      motivos_cupo_reducido: r.motivos_cupo_reducido ?? [], modelo: r.modelo } }) }));
 }
 
 export const newSupplier = command.extend({
