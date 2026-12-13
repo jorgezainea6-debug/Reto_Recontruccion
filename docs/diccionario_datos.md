@@ -34,7 +34,7 @@ indicadores; **nunca** decide una transacción.
 | Tabla | Clase | Filas | Grano | Origen | Descripción |
 |---|---|---:|---|---|---|
 | `raw_dane_municipios` | PUBLICO | 2,244 | 1 fila por municipio | Croma DANE | Censo 2018 e IPM municipal. |
-| `raw_eventos_outbox` | SEUDONIMIZADO | 56 | 1 fila por event_id (ReplacingMergeTree) | `eventos_outbox` (backend) → scripts/consumir_outbox | Eventos del backend MINIMIZADOS: `usuario_id` → `usuario_huella`; sin justificaciones, soportes ni contacto. |
+| `raw_eventos_outbox` | RESTRINGIDO | 45 | 1 fila por event_id (ReplacingMergeTree) | PostgreSQL `escudo.outbox` (backend, Persona 1) | Aterrizaje de eventos del backend (`npm run sync:events`, DDL en database/clickhouse/): payload completo, incluye `usuario_id`. Acceso solo técnico; los tableros usan processed_eventos_outbox. |
 | `raw_ipc` | PUBLICO | 406 | 1 fila por mes y serie | Croma BanRep | IPC total y de alimentos (deflactor). |
 | `raw_proveedores_registro` | PUBLICO | 10,214 | 1 fila por proveedor | datos.gov.co qmzu-gj57 | Proveedores registrados en SECOP II (sin contacto ni representantes). |
 | `raw_rues` | PUBLICO | 40 | 1 fila por NIT consultado | Croma RUES | Consulta RUES por NIT (matrícula, renovación, CIIU, financieros). |
@@ -49,6 +49,7 @@ indicadores; **nunca** decide una transacción.
 | `processed_dim_productos` | INTERNO | 10 | 1 fila por producto | PostgreSQL | Dimensión producto con su código de catálogo del Modelo 1. |
 | `processed_dim_proveedores` | SEUDONIMIZADO | 21 | 1 fila por proveedor | PostgreSQL + Modelo 2 | Dimensión proveedor: tamaño, nivel del Modelo 2 y NIT como huella. |
 | `processed_dim_rubros` | INTERNO | 7 | 1 fila por rubro | PostgreSQL `v_presupuesto_rubros` | Dimensión rubro con estado presupuestal actual (ABIERTO, RESERVADO, EXCEDIDO…). |
+| `processed_eventos_outbox` | SEUDONIMIZADO | 45 | 1 fila por event_id (ReplacingMergeTree) | raw_eventos_outbox → scripts/consumir_outbox | Eventos del backend MINIMIZADOS: `usuario_id` → `usuario_huella`; sin justificaciones, soportes ni contacto. |
 | `processed_ipc` | PUBLICO | 203 | 1 fila por mes | raw_ipc | Índices de precios mensuales. |
 | `processed_municipios` | PUBLICO | 1,122 | 1 fila por municipio | raw_dane_municipios | Municipios con población, IPM y privaciones (DANE). |
 | `processed_necesidades` | INTERNO | 40 | 1 fila por necesidad | PostgreSQL | Necesidades territoriales registradas. |
@@ -57,7 +58,7 @@ indicadores; **nunca** decide una transacción.
 | `processed_recibidos` | INTERNO | 6 | 1 fila por recibido | PostgreSQL | Constancias de recibido y su estado de validación. |
 | `processed_referencia_precios` | PUBLICO | 1,247 | 1 fila por producto × territorio | processed_precios | Referencias IQR por producto y territorio (municipio → departamento → nacional). |
 | `processed_sanciones` | PUBLICO | 1,574 | 1 fila por sanción | raw_secop_sanciones | Sanciones limpias con NIT normalizado. |
-| `processed_solicitudes` | INTERNO | 15 | 1 fila por evento | raw_eventos_outbox | Decisiones de solicitudes desde los eventos (incluye evaluaciones sin reserva). |
+| `processed_solicitudes` | INTERNO | 10 | 1 fila por evento | processed_eventos_outbox | Decisiones de solicitudes desde los eventos (incluye evaluaciones sin reserva). |
 | `processed_solicitudes_estado` | INTERNO | 35 | 1 fila por solicitud | PostgreSQL `escudo.solicitudes` | Estado actual de cada solicitud con la señal de precio del Modelo 1 (para impacto). |
 | `results_ahorro_evidencia` | INTERNO | 2 | 1 fila por ahorro | foto PostgreSQL | Cada ahorro demostrable con su cálculo y los IDs de evidencia (sin evidencia no hay ahorro). |
 | `results_cobertura` | INTERNO | 40 | 1 fila por necesidad | foto PostgreSQL | Cobertura por necesidad: asignada y recibida validada frente a la necesidad. |
@@ -69,7 +70,6 @@ indicadores; **nunca** decide una transacción.
 | `results_metricas` | PUBLICO | 291 | 1 fila por modelo × métrica | entrenamiento | Métricas de evaluación de los modelos por versión. |
 | `results_precios_cali` | PUBLICO | 503 | 1 fila por compra | Modelo 1 | Compras de Cali evaluadas por el Modelo 1 (IQR + GB P95) con estado y efecto en el motor. |
 | `results_proveedores` | PUBLICO | 12,447 | 1 fila por NIT | Modelo 2 | Proveedores evaluados por el Modelo 2 (Isolation Forest): percentil por segmento, nivel y explicación. |
-| `eventos_outbox` | RESTRINGIDO | 43 | 1 fila por event_id | backend (Persona 1) | Tabla TÉCNICA del backend (`npm run sync:events`): payload completo, incluye `usuario_id`. Acceso restringido; los tableros usan raw_eventos_outbox. |
 
 ## Capa raw — registro original para trazabilidad
 
@@ -86,22 +86,18 @@ Censo 2018 e IPM municipal.
 
 ### `raw_eventos_outbox`
 
-Eventos del backend MINIMIZADOS: `usuario_id` → `usuario_huella`; sin justificaciones, soportes ni contacto.
+Aterrizaje de eventos del backend (`npm run sync:events`, DDL en database/clickhouse/): payload completo, incluye `usuario_id`. Acceso solo técnico; los tableros usan processed_eventos_outbox.
 
 | Columna | Tipo | Nota |
 |---|---|---|
 | `event_id` | `UUID` |  |
 | `tipo_evento` | `LowCardinality(String)` |  |
 | `entidad` | `LowCardinality(String)` |  |
-| `entidad_id` | `String` |  |
-| `emergencia_id` | `String` |  |
-| `correlation_id` | `String` |  |
-| `usuario_huella` | `String` | SHA-256 de `escudo-outbox:{usuario_id}`. |
-| `es_demo` | `UInt8` | 1 = dato sintético de demostración; se excluye de informes reales y entrenamiento. |
-| `version_payload` | `UInt16` |  |
-| `creado_en` | `DateTime64(3, 'UTC')` |  |
+| `entidad_id` | `UUID` |  |
+| `emergencia_id` | `Nullable(UUID)` |  |
 | `payload` | `String` |  |
-| `ingerido_en` | `DateTime64(3, 'UTC')` |  |
+| `creado_en` | `DateTime64(3, 'UTC')` |  |
+| `recibido_en` | `DateTime64(3, 'UTC')` |  |
 
 ### `raw_ipc`
 
@@ -322,6 +318,25 @@ Dimensión rubro con estado presupuestal actual (ABIERTO, RESERVADO, EXCEDIDO…
 | `estado_rubro` | `String` |  |
 | `calculado_en` | `Nullable(DateTime64(3))` | Momento del cálculo (UTC). |
 | `cargado_en` | `DateTime` | Momento de la carga a ClickHouse. |
+
+### `processed_eventos_outbox`
+
+Eventos del backend MINIMIZADOS: `usuario_id` → `usuario_huella`; sin justificaciones, soportes ni contacto.
+
+| Columna | Tipo | Nota |
+|---|---|---|
+| `event_id` | `UUID` |  |
+| `tipo_evento` | `LowCardinality(String)` |  |
+| `entidad` | `LowCardinality(String)` |  |
+| `entidad_id` | `String` |  |
+| `emergencia_id` | `String` |  |
+| `correlation_id` | `String` |  |
+| `usuario_huella` | `String` | SHA-256 de `escudo-outbox:{usuario_id}`. |
+| `es_demo` | `UInt8` | 1 = dato sintético de demostración; se excluye de informes reales y entrenamiento. |
+| `version_payload` | `UInt16` |  |
+| `creado_en` | `DateTime64(3, 'UTC')` |  |
+| `payload` | `String` |  |
+| `ingerido_en` | `DateTime64(3, 'UTC')` |  |
 
 ### `processed_ipc`
 
@@ -811,20 +826,3 @@ Proveedores evaluados por el Modelo 2 (Isolation Forest): percentil por segmento
 | `version_modelo` | `String` |  |
 | `fecha_corte` | `String` |  |
 | `cargado_en` | `DateTime` | Momento de la carga a ClickHouse. |
-
-## Tabla técnica del backend
-
-### `eventos_outbox`
-
-Tabla TÉCNICA del backend (`npm run sync:events`): payload completo, incluye `usuario_id`. Acceso restringido; los tableros usan raw_eventos_outbox.
-
-| Columna | Tipo | Nota |
-|---|---|---|
-| `event_id` | `UUID` |  |
-| `tipo_evento` | `LowCardinality(String)` |  |
-| `entidad` | `LowCardinality(String)` |  |
-| `entidad_id` | `UUID` |  |
-| `emergencia_id` | `Nullable(UUID)` |  |
-| `payload` | `String` |  |
-| `creado_en` | `DateTime64(3, 'UTC')` |  |
-| `recibido_en` | `DateTime64(3, 'UTC')` |  |

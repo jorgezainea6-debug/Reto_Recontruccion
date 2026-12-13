@@ -1,4 +1,4 @@
-"""Lector de eventos del backend (eventos_outbox → raw_eventos_outbox minimizado).
+"""Lector de eventos del backend (raw_eventos_outbox → processed_eventos_outbox minimizado).
 
 Las pruebas con ClickHouse usan el servidor local (docker compose --profile analitica) y una base temporal;
 se omiten si no responde. Variables: CLICKHOUSE_TEST_HOST/PORT/USER/PASSWORD (por defecto localhost:8123,
@@ -11,15 +11,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from escudo.config import RAIZ
 from escudo.integracion.outbox import COLUMNAS_RAW, LectorEventosOutbox, fila_evento, huella, minimizar
 
 BD = "outbox_prueba"
-# Copia del DDL del backend (database/clickhouse/eventos_outbox.sql, rama Backper1), con base explícita.
-DDL_BACKEND = f"""CREATE TABLE IF NOT EXISTS {BD}.eventos_outbox (
-  event_id UUID, tipo_evento LowCardinality(String), entidad LowCardinality(String), entidad_id UUID,
-  emergencia_id Nullable(UUID), payload String, creado_en DateTime64(3, 'UTC'),
-  recibido_en DateTime64(3, 'UTC') DEFAULT now64(3)
-) ENGINE = ReplacingMergeTree(recibido_en) ORDER BY event_id"""
+ORIGEN = "raw_eventos_outbox"
+# El DDL REAL del backend (el mismo que usa src/server/sync/sinks.ts): si cambia, estas pruebas lo detectan.
+_DDL = (RAIZ / "database" / "clickhouse" / "raw_eventos_outbox.sql").read_text(encoding="utf-8")
+DDL_BACKEND = "\n".join(l for l in _DDL.splitlines() if not l.startswith("--")).replace("{tabla}", f"{BD}.{ORIGEN}")
 
 
 # ------------------------------------------------------------------ unitarias
@@ -39,6 +38,14 @@ def test_fila_evento():
     d = dict(zip(COLUMNAS_RAW, f))
     assert d["event_id"] == eid and d["es_demo"] == 1 and d["version_payload"] == 1
     assert d["creado_en"].tzinfo == timezone.utc and "usuario_id" not in json.loads(d["payload"])
+
+
+def test_origen_configurable_como_el_backend(monkeypatch):
+    monkeypatch.setenv("CLICKHOUSE_TABLA_EVENTOS", "eventos_demo")
+    assert LectorEventosOutbox(None, "escudo").origen == "escudo.eventos_demo"
+    monkeypatch.delenv("CLICKHOUSE_TABLA_EVENTOS")
+    lector = LectorEventosOutbox(None, "escudo")
+    assert (lector.origen, lector.destino) == ("escudo.raw_eventos_outbox", "escudo.processed_eventos_outbox")
 
 
 def test_nombres_validados():
@@ -77,12 +84,12 @@ def evento(i: int, payload: dict | str | None = None) -> list:
 
 
 def insertar(ch, filas):
-    ch.insert(f"{BD}.eventos_outbox", filas,
+    ch.insert(f"{BD}.{ORIGEN}", filas,
               column_names=["event_id", "tipo_evento", "entidad", "entidad_id", "emergencia_id", "payload", "creado_en"])
 
 
 def test_sin_tabla_del_backend_no_falla(ch):
-    ch.command(f"DROP TABLE {BD}.eventos_outbox")
+    ch.command(f"DROP TABLE {BD}.{ORIGEN}")
     lector = LectorEventosOutbox(ch, BD)
     assert lector.copiar().copiados == 0
     assert lector.estado() == {"eventos_backend": 0, "eventos_minimizados": 0, "pendientes": 0}
@@ -96,7 +103,7 @@ def test_copia_minimizada_e_idempotente(ch):
     assert (r.copiados, r.errores, r.tipos) == (25, 0, {"SOLICITUD_EVALUADA": 25}) and r.lotes == 3
     assert lector.copiar().copiados == 0                       # segunda pasada: nada nuevo
     assert lector.estado() == {"eventos_backend": 25, "eventos_minimizados": 25, "pendientes": 0}
-    filas = ch.query(f"SELECT usuario_huella, payload FROM {BD}.raw_eventos_outbox FINAL").result_rows
+    filas = ch.query(f"SELECT usuario_huella, payload FROM {BD}.processed_eventos_outbox FINAL").result_rows
     assert len(filas) == 25
     for usuario_huella, payload in filas:
         p = json.loads(payload)

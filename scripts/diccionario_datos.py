@@ -34,12 +34,10 @@ TABLAS = {
     "raw_rues": ("Consulta RUES por NIT (matrícula, renovación, CIIU, financieros).", "1 fila por NIT consultado", "Croma RUES", "PUBLICO"),
     "raw_dane_municipios": ("Censo 2018 e IPM municipal.", "1 fila por municipio", "Croma DANE", "PUBLICO"),
     "raw_ipc": ("IPC total y de alimentos (deflactor).", "1 fila por mes y serie", "Croma BanRep", "PUBLICO"),
-    "raw_eventos_outbox": ("Eventos del backend MINIMIZADOS: `usuario_id` → `usuario_huella`; sin justificaciones, soportes ni contacto.",
-                           "1 fila por event_id (ReplacingMergeTree)", "`eventos_outbox` (backend) → scripts/consumir_outbox",
-                           "SEUDONIMIZADO"),
-    "eventos_outbox": ("Tabla TÉCNICA del backend (`npm run sync:events`): payload completo, incluye `usuario_id`. "
-                       "Acceso restringido; los tableros usan raw_eventos_outbox.", "1 fila por event_id", "backend (Persona 1)",
-                       "RESTRINGIDO"),
+    "raw_eventos_outbox": ("Aterrizaje de eventos del backend (`npm run sync:events`, DDL en database/clickhouse/): payload "
+                           "completo, incluye `usuario_id`. Acceso solo técnico; los tableros usan processed_eventos_outbox.",
+                           "1 fila por event_id (ReplacingMergeTree)", "PostgreSQL `escudo.outbox` (backend, Persona 1)",
+                           "RESTRINGIDO"),
     # ---- processed (históricos)
     "processed_contratos": ("Contratos limpios: NIT normalizado, modalidad homologada, UNSPSC, valores en pesos reales, territorio DIVIPOLA.",
                             "1 fila por contrato", "raw_secop_*", "PUBLICO"),
@@ -52,8 +50,11 @@ TABLAS = {
     "processed_municipios": ("Municipios con población, IPM y privaciones (DANE).", "1 fila por municipio", "raw_dane_municipios", "PUBLICO"),
     "processed_ipc": ("Índices de precios mensuales.", "1 fila por mes", "raw_ipc", "PUBLICO"),
     # ---- processed (backend, foto de solo lectura)
+    "processed_eventos_outbox": ("Eventos del backend MINIMIZADOS: `usuario_id` → `usuario_huella`; sin justificaciones, "
+                                 "soportes ni contacto.", "1 fila por event_id (ReplacingMergeTree)",
+                                 "raw_eventos_outbox → scripts/consumir_outbox", "SEUDONIMIZADO"),
     "processed_solicitudes": ("Decisiones de solicitudes desde los eventos (incluye evaluaciones sin reserva).", "1 fila por evento",
-                              "raw_eventos_outbox", "INTERNO"),
+                              "processed_eventos_outbox", "INTERNO"),
     "processed_solicitudes_estado": ("Estado actual de cada solicitud con la señal de precio del Modelo 1 (para impacto).",
                                      "1 fila por solicitud", "PostgreSQL `escudo.solicitudes`", "INTERNO"),
     "processed_necesidades": ("Necesidades territoriales registradas.", "1 fila por necesidad", "PostgreSQL", "INTERNO"),
@@ -119,7 +120,7 @@ def main() -> None:
         tablas.setdefault(tabla, {"n": n, "cols": []})["cols"].append((col, tipo))
 
     capas = [("raw_", "Capa raw — registro original para trazabilidad"), ("processed_", "Capa processed — datos limpios y dimensiones"),
-             ("results_", "Capa results — salidas de modelos e indicadores"), ("eventos_", "Tabla técnica del backend")]
+             ("results_", "Capa results — salidas de modelos e indicadores")]
     out = [
         "# Diccionario de datos — ClickHouse (base `escudo`)", "",
         f"_Generado por `python -m scripts.diccionario_datos` el {dt.date.today()} desde `system.columns`; no editar a mano._", "",
@@ -133,7 +134,7 @@ def main() -> None:
         *[f"| `{k}` | {v} |" for k, v in GLOSARIO.items()], "",
         "## Resumen de tablas", "", "| Tabla | Clase | Filas | Grano | Origen | Descripción |", "|---|---|---:|---|---|---|",
     ]
-    for t in sorted(tablas, key=lambda x: ([p for p, _ in capas].index(next((p for p, _ in capas if x.startswith(p)), "eventos_")), x)):
+    for t in sorted(tablas, key=lambda x: ([p for p, _ in capas].index(next((p for p, _ in capas if x.startswith(p)), "results_")), x)):
         d, g, o, c = TABLAS.get(t, ("_(sin descripción: agregar en scripts/diccionario_datos.py)_", "", "", ""))
         out.append(f"| `{t}` | {c} | {tablas[t]['n'] or 0:,} | {g} | {o} | {d} |")
     for prefijo, titulo in capas:

@@ -13,7 +13,7 @@ está en el código. La demo usa datos sintéticos (`es_demo`) y no trata datos 
 | Nombre, correo y rol de usuarios de la plataforma | PostgreSQL `escudo.usuarios` (backend) | Funcionarios y actores | Autenticación, control de acceso y control dual | Relación con la entidad; autorización al crear la cuenta |
 | NIT y razón social del proveedor | `escudo.proveedores`; históricos SECOP/TVEC | Proveedor (persona jurídica o, si es persona natural, su cédula) | Validar existencia, cupo y riesgo del proveedor | Información pública de contratación (Ley 1712) y finalidad de control fiscal |
 | Facturas y constancias de recibido (archivos) | `escudo.documentos` (bytea) | Proveedor y receptor | Soporte de pago y verificación de duplicados | Ejecución del contrato |
-| Huella de usuario en eventos | ClickHouse `raw_eventos_outbox.usuario_huella` | Usuarios | Analítica de tiempos y cargas sin identificar a la persona | Seudonimización |
+| Huella de usuario en eventos | ClickHouse `processed_eventos_outbox.usuario_huella` | Usuarios | Analítica de tiempos y cargas sin identificar a la persona | Seudonimización |
 
 **No se recolectan** datos de beneficiarios o damnificados: las necesidades se registran por municipio, producto y
 cantidad, sin personas.
@@ -30,7 +30,7 @@ cantidad, sin personas.
   - las descargas de Cali (`scripts/descargar_cali.py`) y de datos abiertos excluyen contacto, banca y representantes
     desde el origen;
   - prueba: `tests/test_privacidad.py`.
-- **Eventos del backend.** `scripts/consumir_outbox` copia `eventos_outbox` a `raw_eventos_outbox`:
+- **Eventos del backend.** `scripts/consumir_outbox` copia `raw_eventos_outbox` a `processed_eventos_outbox`:
   - quita justificaciones, soportes, credenciales y contacto;
   - reemplaza `usuario_id` por una huella SHA-256 (`escudo/integracion/outbox.py::minimizar`);
   - prueba: `tests/test_outbox.py`.
@@ -79,7 +79,7 @@ el proveedor nuevo recibe un cupo inicial reducido que crece con entregas valida
 |---|---|---|
 | Transacciones, auditoría, facturas y recibidos | Igual que el archivo contable y contractual de la entidad (mínimo 10 años, Código de Comercio art. 60 por analogía) | Control fiscal posterior |
 | Usuarios inactivos | Desactivar al terminar la emergencia; borrar o anonimizar tras el plazo de auditoría | Necesidad |
-| `eventos_outbox` (payload completo) | 90 días (TTL), luego basta `raw_eventos_outbox` minimizado | Minimización |
+| `raw_eventos_outbox` (payload completo) | 90 días (TTL), luego basta `processed_eventos_outbox` minimizado | Minimización |
 | Datos de demostración | Se borran al cerrar la demo (`es_demo`) | No son reales |
 
 ## 4. Derechos de los titulares
@@ -91,8 +91,8 @@ La supresión de datos personales **no** borra registros contables ni de auditor
 ## 5. Pendiente para producción
 
 1. **Minimizar en origen el sink del backend.**
-   - Hoy `eventos_outbox` guarda el payload completo, incluido `usuario_id`.
-   - Propuesta: aplicar la misma minimización que `raw_eventos_outbox` en `src/server/sync/sinks.ts`, o dar a esa
+   - Hoy `raw_eventos_outbox` guarda el payload completo, incluido `usuario_id`.
+   - Propuesta: aplicar la misma minimización que `processed_eventos_outbox` en `src/server/sync/sinks.ts`, o dar a esa
      tabla un TTL de 90 días y acceso solo al rol técnico.
 2. **Guardar los soportes fuera de la base.**
    - Hoy los archivos están en `documentos.bytea`, lo cual sirve para la demo.
@@ -103,4 +103,4 @@ La supresión de datos personales **no** borra registros contables ni de auditor
 4. **Registrar la base.** Inscribir la base en el Registro Nacional de Bases de Datos de la SIC si el operador está
    obligado.
 5. **Separar roles en ClickHouse.** Lectura de tableros solo sobre `results_*` y `processed_dim_*`; las tablas
-   `raw_*` y `eventos_outbox`, solo para el rol técnico.
+   `raw_*`, incluida `raw_eventos_outbox`, solo para el rol técnico.

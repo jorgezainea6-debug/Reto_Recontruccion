@@ -1,7 +1,8 @@
--- Eventos del outbox de PostgreSQL (backend de Persona 1). Una fila por event_id.
--- ReplacingMergeTree colapsa reentregas del mismo evento (entrega "al menos una vez" + idempotencia).
--- Consultar con FINAL (o argMax) para ver una sola versión por event_id.
-CREATE TABLE IF NOT EXISTS {bd}.raw_eventos_outbox
+-- Eventos del backend MINIMIZADOS (Ley 1581), una fila por event_id. Los produce scripts/consumir_outbox a partir
+-- de raw_eventos_outbox, la tabla de aterrizaje que escribe el backend (npm run sync:events, DDL en
+-- database/clickhouse/raw_eventos_outbox.sql). Tableros e indicadores leen ESTA tabla, nunca la raw.
+-- ReplacingMergeTree colapsa reentregas; consultar con FINAL (o argMax) para ver una sola versión por event_id.
+CREATE TABLE IF NOT EXISTS {bd}.processed_eventos_outbox
 (
     event_id        UUID,
     tipo_evento     LowCardinality(String),

@@ -1,7 +1,7 @@
 """Eventos del backend (Persona 1) → ClickHouse minimizado, más indicadores de cobertura, equidad e impacto.
 
 La cola `escudo.outbox` la consume el backend (`npm run sync:events`, con lease) y la escribe en ClickHouse
-`eventos_outbox`. Este script NO toca la cola: copia esos eventos minimizados a `raw_eventos_outbox` y recalcula
+`raw_eventos_outbox`. Este script NO toca la cola: copia esos eventos minimizados a `processed_eventos_outbox` y recalcula
 los indicadores con una foto de SOLO LECTURA de PostgreSQL.
 
     python -m scripts.consumir_outbox                 # una pasada: copia eventos nuevos y recalcula indicadores
@@ -10,10 +10,12 @@ los indicadores con una foto de SOLO LECTURA de PostgreSQL.
 
 Variables (.env):
   OUTBOX_DATABASE_URL   URL de la base del backend; basta un rol de SOLO LECTURA (SELECT en el esquema `escudo`).
-  CLICKHOUSE_*          la misma base de ClickHouse donde el backend escribe `eventos_outbox`.
+  CLICKHOUSE_*          la misma base de ClickHouse donde el backend escribe `raw_eventos_outbox`
+                        (CLICKHOUSE_TABLA_EVENTOS si la cambiaron).
 
 Tablas en ClickHouse:
-  raw_eventos_outbox                         eventos minimizados (ReplacingMergeTree por event_id)
+  raw_eventos_outbox                         (la escribe el backend) evento tal cual; acceso restringido
+  processed_eventos_outbox                   eventos minimizados (ReplacingMergeTree por event_id)
   processed_solicitudes                      decisiones de solicitudes desde eventos (incluye bloqueadas)
   processed_necesidades / _asignaciones / _recibidos   foto actual de PostgreSQL
   processed_dim_proveedores / _municipios / _productos / _rubros   dimensiones (NIT solo como huella)
@@ -62,7 +64,7 @@ def reemplazar_tabla(ch, bd: str, tabla: str, df: pd.DataFrame, orden: list[str]
 def recalcular(ch, bd: str, pg_url: str, esquema: str) -> dict[str, int]:
     foto = ind.enriquecer_dimensiones(ind.leer_foto(pg_url, esquema))
     eventos = ch.query_df(f"SELECT event_id, tipo_evento, entidad, es_demo, creado_en, payload "
-                          f"FROM {bd}.raw_eventos_outbox FINAL")
+                          f"FROM {bd}.processed_eventos_outbox FINAL")
     solicitudes = ind.solicitudes_desde_eventos(eventos)
     cob = ind.cobertura(foto)
     eq = ind.equidad(foto, cob, solicitudes)

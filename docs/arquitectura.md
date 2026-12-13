@@ -20,11 +20,11 @@ su evidencia y su traza.
                 ▼                    FastAPI /api/py (Persona 2)     npm run sync:events (lease)
         PostgreSQL (Neon)            · POST /evaluar/precio (Modelo 1)          │
         FUENTE OFICIAL:              · GET  /evaluar/proveedor/{nit} (Modelo 2) ▼
-        saldos, asignaciones,        · POST /facturas/extraer          ClickHouse `eventos_outbox`
+        saldos, asignaciones,        · POST /facturas/extraer          ClickHouse raw_eventos_outbox
         facturas, pagos,             · GET  /laboratorio/*                      │
         auditoría, outbox            lee tablas precalculadas                   │ scripts.consumir_outbox
                 │                    (data/referencia, sin BD)                  ▼ (minimiza: Ley 1581)
-                │ foto SOLO LECTURA                                    ClickHouse raw_eventos_outbox
+                │ foto SOLO LECTURA                                    ClickHouse processed_eventos_outbox
                 └──────────────────────────────────────────────────────►  processed_* · results_*
                                                                        (cobertura, equidad, impacto
                                                                         monetario, ahorro con evidencia)
@@ -85,9 +85,9 @@ su evidencia y su traza.
 ## 4. Analítica y eventos
 
 - **Cola.** La cola `escudo.outbox` la consume **un solo** proceso, el del backend (`npm run sync:events`, con lease).
-  Escribe `eventos_outbox` en ClickHouse.
+  Escribe `raw_eventos_outbox` en ClickHouse.
 - **Copia minimizada.** `python -m scripts.consumir_outbox --bucle 60`:
-  1. copia esos eventos minimizados a `raw_eventos_outbox` (idempotente por `event_id`);
+  1. copia esos eventos minimizados a `processed_eventos_outbox` (idempotente por `event_id`);
   2. toma una foto de solo lectura de PostgreSQL;
   3. recalcula `results_cobertura`, `results_equidad`, `results_impacto_monetario` y `results_ahorro_evidencia`.
 - **Refresco atómico.** Cada tabla se reemplaza con `EXCHANGE TABLES`: un tablero nunca ve una tabla a medio cargar.

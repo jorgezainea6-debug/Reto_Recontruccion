@@ -163,7 +163,16 @@ class Aceptacion:
     def c04(self, r: Resultado) -> None:
         pid = self.ctx["proveedor_nuevo"]
         st, a = self.coord.post("asignaciones", self.compra(1, 3, 6, pid, 20, 230000, actor=0))
-        r.evidencia.append(f"asignación 20 colchonetas × $230.000 con el proveedor nuevo → {st} {codigo(a)}")
+        det = a.get("data") or (a.get("error", {}).get("details") or {})
+        r.evidencia.append(f"asignación 20 colchonetas × $230.000 con el proveedor nuevo → {st} {det.get('estado') or codigo(a)}")
+        if det.get("estado") == "REVISION":
+            # Política de la Fase D: historial insuficiente → revisión humana (no exclusión). El REVISOR decide cada alerta.
+            sid = det.get("solicitud_id")
+            _, al = self.revisor.get("alertas", emergencia_id=self.E, solicitud_id=sid, estado="ABIERTA", limite=50)
+            tipos = [x.get("tipo") for x in al.get("data", [])]
+            for alerta in al.get("data", []):
+                st, a = self.revisor.post("revisiones", {"emergencia_id": self.E, "alerta_id": alerta["id"], "decision": "APROBAR"})
+            r.evidencia.append(f"revisión humana (REVISOR) de {tipos} → {st} {codigo(a)}")
         assert st == 200 and (a.get("data") or {}).get("estado") == "ASIGNADA", codigo(a)
         st, f = self.factura(self.actor[0], id_asignacion(a), "FE-3101", "2026-06-20", 20, 230000, "4600000.00",
                              "FE-3101.pdf", nit="DEMO-N-1", producto=3)

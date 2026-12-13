@@ -4,6 +4,13 @@
 >
 > **Fase D · integración final:** [estado y procedencia](docs/INTEGRACION_FINAL.md) · [guía de demostración](docs/GUIA_DEMO.md) · [despliegue en Vercel](docs/DESPLIEGUE_VERCEL.md) · [API](docs/API.md). Estado de cierre: integración publicada en la rama `integracion/escudo-final` (sin merge a `main`), Vitest 134/134, build correcto, modelos v0.2.0 REAL en local, ClickHouse **no configurado** y **sin despliegue**. La plataforma integrada usa Next.js (`src/server`, `/api/*`) como única fuente de decisiones financieras. FastAPI (`/api/py/*`) solo aporta señales de los modelos. Las secciones de FastAPI y Docker más abajo describen el modelo anterior y no son el camino de despliegue de la Fase D.
 >
+> **Unión de las tres ramas + adenda de Persona 2** (rama `parte_analitica`): integración de la Fase D, limpieza de
+> Persona 3, cupo progresivo, extractor de facturas e impacto monetario. Verificado en local:
+> - Vitest 139/139, pytest 112/112, typecheck, lint y build;
+> - **20/20 criterios** de aceptación por HTTP con modelos REAL.
+>
+> Detalle en [acuerdo_integracion.md §10](docs/acuerdo_integracion.md).
+>
 > **¿Llegas nuevo al backend?** Empieza por la [guía del equipo de las fases A y B](docs/GUIA_EQUIPO_FASES_A_B.md) y sigue con la [guía de la Fase C](docs/GUIA_EQUIPO_FASE_C.md). El [historial del backend](docs/HISTORIAL_BACKEND.md) registra qué se hizo, ejecutó y verificó en cada entrega.
 >
 > **Backend de las fases A y B en TypeScript** · Consulta la [configuración de Neon y los contratos de integración](docs/CONTRATOS_INTEGRACION.md) y el [modelo relacional](docs/MODELO_DATOS.md).
@@ -126,7 +133,7 @@ pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + Clic
   imágenes en `docs/video/` y cifras en [docs/impacto.md](docs/impacto.md).
 - Revisión de los cambios en el motor: [docs/revision_persona1.md](docs/revision_persona1.md).
 - **Integración con el backend (Persona 1):** [docs/acuerdo_integracion.md](docs/acuerdo_integracion.md).
-  - El backend consume su outbox y lo escribe en ClickHouse `eventos_outbox`.
+  - El backend consume su outbox y lo escribe en ClickHouse `raw_eventos_outbox`.
   - `python -m scripts.consumir_outbox [--bucle 60]` lo copia minimizado y recalcula cobertura, equidad e
     impacto monetario. Requiere `OUTBOX_DATABASE_URL`, que puede ser de solo lectura.
 - **Facturas:** `POST /api/py/facturas/extraer` lee XML UBL DIAN, PDF o imagen y devuelve campos con confianza,

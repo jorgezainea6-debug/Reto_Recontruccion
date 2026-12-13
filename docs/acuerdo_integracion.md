@@ -14,7 +14,7 @@ y tiene su propio consumidor de outbox. Con el parche `p2/cupo-progresivo` la pr
 | Homologación del catálogo `DEMO-PROD-1…10` | `config/homologacion_productos.json` | ✅ Propuesta (confirmar sección 8) |
 | ClickHouse: 9 `raw_*`, 7 `processed_*`, 6 `results_*` | `python -m scripts.cargar_clickhouse --recrear` | ✅ Local; Cloud pendiente de credenciales |
 | Contrato y ejemplos reales | [integracion.md](integracion.md) | ✅ |
-| Lector de eventos e indicadores | `python -m scripts.consumir_outbox` | ✅ Lee `eventos_outbox` del backend; ya **no** toca la cola (sección 6) |
+| Lector de eventos e indicadores | `python -m scripts.consumir_outbox` | ✅ Lee `raw_eventos_outbox` del backend; ya **no** toca la cola (sección 6) |
 | Extractor de facturas | `POST /api/py/facturas/extraer` | ✅ XML UBL DIAN, PDF con texto e imagen; confianza por campo (sección 9) |
 | Impacto monetario y ahorro con evidencia | `results_impacto_monetario`, `results_ahorro_evidencia` | ✅ [impacto_monetario.md](impacto_monetario.md) |
 | Prueba de los 20 criterios | `python -m scripts.aceptacion` | ✅ 20/20 contra `Backper1` + `p2/cupo-progresivo` |
@@ -47,10 +47,9 @@ Convención: `snake_case` en español con prefijo de capa. Estos nombres quedan 
 
 | Capa | Tablas |
 |---|---|
-| `raw_*` | `raw_secop_contratos`, `raw_secop_sanciones`, `raw_secop_cali`, `raw_tvec_items`, `raw_tvec_ordenes`, `raw_proveedores_registro`, `raw_rues`, `raw_dane_municipios`, `raw_ipc`, **`raw_eventos_outbox`** (nueva, sección 6) |
-| `processed_*` | `processed_precios`, `processed_referencia_precios`, `processed_contratos`, `processed_sanciones`, `processed_proveedores`, `processed_municipios`, `processed_ipc`; del backend: **`processed_solicitudes`**, **`processed_asignaciones`**, **`processed_recibidos`**, **`processed_necesidades`**, **`processed_dim_proveedores`**, **`processed_dim_municipios`**, **`processed_dim_productos`**, **`processed_dim_rubros`** |
+| `raw_*` | `raw_secop_contratos`, `raw_secop_sanciones`, `raw_secop_cali`, `raw_tvec_items`, `raw_tvec_ordenes`, `raw_proveedores_registro`, `raw_rues`, `raw_dane_municipios`, `raw_ipc`; del backend: **`raw_eventos_outbox`** (la escribe `npm run sync:events` con el DDL de `database/clickhouse/raw_eventos_outbox.sql`; payload completo, acceso restringido) |
+| `processed_*` | `processed_precios`, `processed_referencia_precios`, `processed_contratos`, `processed_sanciones`, `processed_proveedores`, `processed_municipios`, `processed_ipc`; del backend: **`processed_eventos_outbox`** (eventos minimizados), **`processed_solicitudes`**, **`processed_solicitudes_estado`**, **`processed_asignaciones`**, **`processed_recibidos`**, **`processed_necesidades`**, **`processed_dim_proveedores`**, **`processed_dim_municipios`**, **`processed_dim_productos`**, **`processed_dim_rubros`** |
 | `results_*` | `results_precios_cali`, `results_proveedores`, `results_metricas`, `results_indicadores_region`, `results_distribucion_precios`, `results_impacto`; nuevas: **`results_cobertura`**, **`results_equidad`**, **`results_impacto_monetario`**, **`results_ahorro_evidencia`** |
-| técnica (backend) | **`eventos_outbox`**: la escribe `npm run sync:events`; payload completo, acceso restringido |
 
 Diccionario completo, generado desde el esquema: [diccionario_datos.md](diccionario_datos.md).
 
@@ -135,19 +134,23 @@ export async function senalesModelos(p: { cantidad: string; precio_unitario: str
 
 ## 6. Eventos del backend → analítica
 
+**P2-02 confirmado.** La tabla de aterrizaje se llama `raw_eventos_outbox`, con su DDL tal cual. Nuestra copia
+minimizada se llama `processed_eventos_outbox`, para que ambos procesos no escriban la misma tabla con esquemas
+distintos.
+
 **Cambio de la Fase C.** Persona 1 implementó su consumidor (`src/server/sync/outbox.ts`, `npm run sync:events`):
-toma `escudo.outbox` con `lease_token`/`lease_hasta`, marca los eventos y los escribe en ClickHouse `eventos_outbox`.
+toma `escudo.outbox` con `lease_token`/`lease_hasta`, marca los eventos y los escribe en ClickHouse `raw_eventos_outbox`.
 Dos consumidores sobre la misma cola compiten: el nuestro marcaba PROCESADO y el suyo nunca los vería. Por eso **el
 nuestro dejó de leer la cola**:
 
 ```
-escudo.outbox ──(backend, npm run sync:events)──► CH eventos_outbox ──(scripts.consumir_outbox)──► CH raw_eventos_outbox
+escudo.outbox ──(backend, npm run sync:events)──► CH raw_eventos_outbox ──(scripts.consumir_outbox)──► CH processed_eventos_outbox
                                                      payload completo                                  minimizado (Ley 1581)
 PostgreSQL (foto SOLO LECTURA) ─────────────────────────────────────────────────────────────────► processed_* · results_*
 ```
 
 ```bash
-npm run sync:events                                # backend: drena la cola → eventos_outbox
+npm run sync:events                                # backend: drena la cola → raw_eventos_outbox
 python -m scripts.consumir_outbox --bucle 60       # copia minimizada + indicadores cada 60 s
 python -m scripts.consumir_outbox --estado         # eventos del backend vs. minimizados y pendientes
 ```
@@ -156,24 +159,22 @@ python -m scripts.consumir_outbox --estado         # eventos del backend vs. min
   `UPDATE`.
 - **ClickHouse compartido:** ambos procesos usan la misma base. Local:
   `CLICKHOUSE_URL=http://localhost:8123`, usuario `default`, contraseña `escudo_local`, base `escudo`.
-- **Idempotencia:** solo se copian los `event_id` que aún no están en `raw_eventos_outbox`, que además es
+- **Idempotencia:** solo se copian los `event_id` que aún no están en `processed_eventos_outbox`, que además es
   `ReplacingMergeTree` por `event_id`. Un evento malformado no detiene la pasada.
 - **Refresco atómico:** las tablas `processed_*` y `results_*` se recargan con `EXCHANGE TABLES`.
-- **Probado de punta a punta** con la base de la prueba de aceptación: 43 eventos de su consumidor quedaron en
-  `eventos_outbox` y los 43 en `raw_eventos_outbox`, sin `usuario_id` ni `justificacion`. Además se generaron 132
-  indicadores de impacto y 2 ahorros con evidencia.
-- **Pruebas:** `tests/test_outbox.py` usa ClickHouse local con el DDL de su `database/clickhouse/eventos_outbox.sql`.
+- **Probado de punta a punta** sobre las ramas unidas. Los números exactos están en la sección 10.
+- **Pruebas:** `tests/test_outbox.py` usa ClickHouse local con el DDL de su `database/clickhouse/raw_eventos_outbox.sql`.
 
 **Pedido a Persona 1:** su sink guarda el payload completo, con `usuario_id`, aunque su guía de las fases A y B dice
 «no copies datos personales». Dos opciones:
 
 - aplicar la misma minimización en `src/server/sync/sinks.ts` (función de referencia:
   `escudo/integracion/outbox.py::minimizar`);
-- o dejar `eventos_outbox` con `TTL creado_en + INTERVAL 90 DAY` y acceso solo para el rol técnico.
+- o dejar `raw_eventos_outbox` con `TTL creado_en + INTERVAL 90 DAY` y acceso solo para el rol técnico.
 
 Ver [proteccion_datos.md](proteccion_datos.md).
 
-**Eventos que ya emite la Fase C** (vistos en `eventos_outbox` tras la prueba de aceptación):
+**Eventos que ya emite la Fase C** (vistos en `raw_eventos_outbox` tras la prueba de aceptación):
 
 - **Presupuesto:** `APORTE_*`, `TOPES_MODIFICADOS`, `RUBRO_EXCEDIDO`.
 - **Solicitudes y asignaciones:** `SOLICITUD_EVALUADA`, `SOLICITUD_EN_REVISION`, `SOLICITUD_BLOQUEADA`,
@@ -202,23 +203,21 @@ Con estos eventos ya no falta ninguno de los que se pidieron en la versión ante
 - **Etiqueta futura.** `REVISION_APROBADA` y `REVISION_RECHAZADA` son la **única etiqueta real** para medir la
   precisión de las alertas de los modelos por versión.
 
-## 7. Plan de unión de ramas
+## 7. Unión de las ramas (hecha el 2026-12-13 en `parte_analitica`)
 
-- `Backper1` y `parte_analitica` solo comparten `.env.example`, `.gitignore` y `README.md`: conflictos menores.
-- **Orden propuesto:** primero `Backper1` → `main`, después `parte_analitica` → `main`. Los conflictos los resuelve
-  Persona 2.
-- Tras la unión, **el backend TS es la fuente de verdad transaccional**. En Python quedan solo los modelos y la
-  analítica. El simulador `POST /api/py/asignaciones/simular` y `sql/postgres/` (esquema `public`) quedan como
-  laboratorio y se marcan como obsoletos para no confundirlos con el motor real.
+Detalle y verificación en la sección 10. El backend TS es la **fuente de verdad transaccional**. En Python quedan
+los modelos, el extractor y la analítica. El simulador `POST /api/py/asignaciones/simular` y `sql/postgres/` (esquema
+`public`) quedan como laboratorio, no como motor.
 
 ## 8. Decisiones para cerrar (Persona 1)
 
-- [ ] Nombres de ClickHouse de la sección 3 (congelar), incluida su tabla `eventos_outbox`.
+- [x] Nombre de la tabla de eventos: `raw_eventos_outbox` (su DDL) → `processed_eventos_outbox` (nuestra, minimizada). P2-02.
+- [ ] Congelar los demás nombres de ClickHouse de la sección 3.
 - [x] Mapeo a `controles_estadisticos`, `riesgo_integral`, `estado` y `alertas` (Fase C).
 - [x] Si la analítica no responde: `REVISION` con `origen = NO_EVALUADO` (Fase C).
 - [x] Integración por HTTP antes del bloqueo, con la variable `ML_API_URL` (Fase C).
-- [ ] Revisar y unir `p2/cupo-progresivo` (sección 9).
-- [ ] Minimizar el payload de `eventos_outbox` o ponerle TTL (sección 6).
+- [x] Unir `p2/cupo-progresivo` (sección 10). Falta que Persona 1 revise el resultado.
+- [ ] Minimizar el payload de `raw_eventos_outbox` o ponerle TTL (sección 6).
 - [ ] UI y backend: mostrar los campos extraídos de la factura para corrección y guardar extracción y correcciones
   como evidencia (sección 9).
 - [ ] Configurar `ML_API_URL` en Vercel.
@@ -261,4 +260,55 @@ revise y la una:
 - **Fixtures DIAN** `FE-3101` y `FE-3201` para los proveedores nuevos `DEMO-N-1` y `DEMO-N-2`.
 - **Pruebas:** `tests/cupo-progresivo-postgres.test.ts` (5). Su suite completa queda en 131/131 con `ML_API_URL=`
   vacío.
+
+## 10. Unión de las tres ramas y verificación (2026-12-13)
+
+**Qué se unió en `parte_analitica`:**
+
+| Orden | Rama | Aporta | Conflictos |
+|---|---|---|---|
+| 1 | `origin/p3/limpieza-servicios` (`e8b10c1`) | Persona 3 sobre `integracion/escudo-final`: Fase D de Persona 1, `Backper1` hasta `9cbbc6e`, frontend conectado a `/api` con sesión y nuestra rama hasta `673cd38` | Ninguno de texto. Ambos lados tocaron solo `.env.example` y `README.md` |
+| 2 | `p2/cupo-progresivo` (`a60d5c3`) | Cupo inicial reducido y progresivo, redistribución al 100 %, fixtures DIAN `FE-3101`/`FE-3201` | Ninguno. Revisado a mano: `dian.ts` conserva la serie firmada `SIM-` de la Fase D junto a los fixtures nuevos |
+
+**No se unió `origin/frontend` (`59f36eb`).** Es posterior a la integración, pero:
+- sus páginas leen datos de muestra (`lib/demo.ts`) y el simulador Python;
+- vive en la subcarpeta `Reto_Recontruccion-main/`, con historia propia;
+- Persona 3 retiró esos adaptadores después, en `e8b10c1`, sobre la integración.
+
+Unirla reemplazaría pantallas conectadas al backend real por pantallas de muestra. Si Persona 3 quiere conservar
+algo de ese commit (textos o gráficos de `territorial`, `auditoria`, `laboratorio`), debe portarlo sobre las páginas
+actuales.
+
+**Incoherencia corregida en la unión: dos tablas con el mismo nombre.** La Fase D hacía que `npm run sync:events`
+escribiera `raw_eventos_outbox` con su esquema (payload completo). Nuestro lector escribía una tabla con el mismo
+nombre pero con otro esquema (minimizado). En una base nueva, la que se creara primero rompía al otro proceso. Ahora:
+- `raw_eventos_outbox` es la tabla de aterrizaje del backend, con su DDL (`database/clickhouse/raw_eventos_outbox.sql`)
+  y configurable con `CLICKHOUSE_TABLA_EVENTOS`;
+- `processed_eventos_outbox` es nuestra copia minimizada, de la que leen indicadores y tableros;
+- `tests/test_outbox.py` usa **su** archivo DDL, así que si cambia, la prueba lo detecta.
+
+**Verificación sobre la rama unida** (PostgreSQL local recreado desde cero con sus migraciones 001–006 y su semilla):
+
+| Chequeo | Resultado |
+|---|---|
+| `npm run typecheck` · `npm run lint` | Sin errores |
+| `npm test` (Vitest, `escudo_test`) | **139/139**: 134 de la Fase D + 5 del cupo progresivo |
+| `pytest` | **112/112**, sin omisiones porque el parquet existe en local; sin él se omiten 5, como documentó Persona 1 |
+| `npm run build` | Correcto |
+| `python -m scripts.aceptacion` (HTTP, modelos REAL v0.2.0) | **20/20** ([aceptacion.md](aceptacion.md)) |
+| `npm run sync:events` → `scripts.consumir_outbox` | 45/45 eventos. En raw, 45 con `usuario_id`; en la copia procesada, 0. Se generaron 132 indicadores de impacto y 2 ahorros con evidencia |
+
+**Ajuste por la regla nueva del motor.** En la Fase D, el historial insuficiente va siempre a REVISION. Por eso, en
+el criterio 4 la primera asignación al proveedor nuevo queda en REVISION y el REVISOR la aprueba antes de facturar.
+El cupo sube de $10 M a $14,6 M tras la entrega. La prueba de aceptación ya hace esa revisión.
+
+**Respuestas a `docs/ENTREGABLES_PERSONA_2.md`:**
+
+| ID | Respuesta |
+|---|---|
+| P2-02 | Confirmado `raw_eventos_outbox` con su DDL. Nuestra copia minimizada es `processed_eventos_outbox` |
+| P2-04 | **Pendiente de decisión del equipo.** La regla «historial insuficiente → REVISION» es coherente con la adenda §2: revisar no es excluir, y el cupo reducido limita la exposición. Pero en datos reales 10.572 de 12.447 proveedores no tienen historial, así que casi todo proveedor local pasaría por revisión. Propuesta de Persona 2 para producción: AVISO si el proveedor está VALIDADO documentalmente y la solicitud cabe en su cupo reducido; REVISION en otro caso |
+| P2-05 | Mapeo confirmado: ATENCION y MEDIO → AVISO; RIESGO_ALTO, CRITICO, ALTO y EVIDENCIA_INSUFICIENTE → REVISION (`config/policies.json`) |
+| P2-08 | La copia analítica ya está minimizada. Sigue pendiente quitar `usuario_id` en `raw_eventos_outbox` o ponerle TTL de 90 días |
+| P2-01, P2-03, P2-06, P2-09, P2-10 | Siguen abiertos. P2-06: el parquet contiene NIT y nombres reales y no se versiona; se regenera con `python -m scripts.entrenar_modelos` |
 
