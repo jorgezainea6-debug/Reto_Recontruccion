@@ -71,7 +71,7 @@ Se aplicó el diff `819cfc3..integracion/backend-frontend` como parche de 3 vía
 |---|---|
 | `components/ui.tsx`, `components/Grafico.tsx`, `app/globals.css`, `lib/tipos.ts`, `escudo/integraciones/croma.py`, `escudo/config.py` (driver `pg8000`) | `components/Sidebar.tsx` (roles, sesión y emergencia), `app/layout.tsx`, `app/page.tsx` y las pantallas de `actores`, `asignaciones`, `proveedores`, `rubros` y `territorial`, ahora conectadas a la API real |
 
-`lib/demo.ts`, `lib/services/api-backend.ts` y `lib/services/api-ml.ts` ya no se importan desde ninguna página. Se dejan sin borrar por ser código de Persona 3 y se consideran **obsoletos**.
+`lib/demo.ts`, `lib/services/api-backend.ts` y `lib/services/api-ml.ts` ya no se importaban desde ninguna página. Persona 3 los retiró en la rama `p3/limpieza-servicios` (actividad P3-04), lo que elimina las 4 advertencias de lint.
 
 **`4dd872c` no se añadió como padre.** Se verificó que representa fielmente el frontend de Persona 3: es el merge de `Backper1@819cfc3` con `origin/frontend@5a41ee8` (autor Jorge Zainea), con la subcarpeta movida a la raíz y solo tres correcciones de compilación de una línea. Aun así, añadirlo exigía editar `MERGE_HEAD` a mano e incorporaba una raíz de historia no relacionada y la base de la Fase B. La autoría queda registrada en el mensaje de `8b21b1c` con `Co-authored-by` y en este documento. Las ramas de Persona 3 se conservan intactas.
 
