@@ -53,6 +53,8 @@ async function preview(ctx:Context,p:z.infer<typeof proposal>) {
   if (!reserved) violations.add("RESTRICCION_FINANCIACION");
   const sum = p.porcentajes.reduce((n,r)=>n.plus(r.porcentaje_maximo),new D(0));
   if (sum.gt(100)) violations.add("PORCENTAJE_EXCESIVO");
+  // Adenda 1: la redistribución debe sumar exactamente 100 % (incluida la reserva).
+  else if (!sum.eq(100)) violations.add("SUMA_DISTINTA_100");
   if (active.filter(r=>r.es_reserva).length !== 1) violations.add("RESERVA_INVALIDA");
   let improves = false, hasDeficit = false;
   const detail = active.map(row=>{

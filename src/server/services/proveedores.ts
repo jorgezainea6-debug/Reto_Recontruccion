@@ -9,7 +9,21 @@ import { evaluateModels, type Models } from "../integrations/ml";
 import { normalizeNit } from "../integrations/dian";
 import { consultRues } from "../integrations/rues";
 
-export const latePolicy = { dias_tardia: 15, porcentaje_cupo_tardia: "50" };
+// Cupo progresivo (adenda 2): cupo inicial reducido y configurable para inscripciones tardías o proveedores
+// sin historial suficiente; se incrementa con cada entrega validada hasta el cupo objetivo. Falta de historial
+// NO es señal de riesgo: no crea alertas de fraude ni excluye al proveedor.
+export const quotaPolicy = {
+  dias_tardia: Number(process.env.CUPO_DIAS_TARDIA ?? 15),
+  porcentaje_cupo_inicial: process.env.CUPO_PORCENTAJE_INICIAL ?? "50",
+  factor_incremento: process.env.CUPO_FACTOR_INCREMENTO ?? "1",
+  version: "cupo-progresivo-v1",
+};
+export const latePolicy = { dias_tardia: quotaPolicy.dias_tardia, porcentaje_cupo_tardia: quotaPolicy.porcentaje_cupo_inicial };
+// Nuevo cupo tras una entrega validada: suma el valor entregado × factor, sin superar el objetivo.
+export function increasedQuota(actual: string, objetivo: string, entregado: string, factor = quotaPolicy.factor_incremento) {
+  const next = new D(actual).plus(new D(entregado).times(factor)).toDecimalPlaces(2, D.ROUND_DOWN);
+  return D.min(next, new D(objetivo));
+}
 
 export const supplierQuery = scopedPage;
 export async function listSuppliers(ctx: Context, p: z.infer<typeof scopedPage>) {
@@ -90,9 +104,14 @@ export async function validateSupplier(ctx: Context, p: z.infer<typeof supplierR
     const inhabilitado = rues.resultado === "INHABILITADA_SIMULADA";
     requireRule(inhabilitado || !motivos.length, "PROVEEDOR_NO_VALIDABLE", "Faltan verificaciones obligatorias.", 409, { motivos, rues });
     const late = Boolean(before.evidencia_validacion?.inscripcion_tardia);
-    const limit = late ? cap(p.cupo_autorizado, latePolicy.porcentaje_cupo_tardia) : new D(p.cupo_autorizado);
+    // Sin historial suficiente según el Modelo 2 (HISTORIAL_INSUFICIENTE): prudencia, no sospecha.
+    const noHistory = signal.estado === "INSUFICIENTE" && signal.senales.includes("HISTORIAL_INSUFICIENTE");
+    const reasons = [late && "INSCRIPCION_TARDIA", noHistory && "HISTORIAL_INSUFICIENTE"].filter(Boolean) as string[];
+    const reduced = reasons.length > 0;
+    const limit = reduced ? cap(p.cupo_autorizado, quotaPolicy.porcentaje_cupo_inicial) : new D(p.cupo_autorizado);
     const evidence = { ...before.evidencia_validacion, rues, modelo: signal, validado_por: ctx.user.id,
-      cupo_solicitado_validacion: p.cupo_autorizado, cupo_reducido: late };
+      cupo_solicitado_validacion: p.cupo_autorizado, cupo_reducido: reduced, motivos_cupo_reducido: reasons,
+      cupo_objetivo: p.cupo_autorizado, politica_cupo: quotaPolicy, incrementos_cupo: [] };
     const { rows: [after] } = await ctx.db.query(`UPDATE escudo.proveedor_emergencia SET estado_validacion=$3,
       existencia_legal=$4,rut_validado=$5,beneficiarios_finales_verificados=$6,inhabilidad_confirmada=$7,
       cupo_autorizado=$8,evidencia_validacion=$9 WHERE emergencia_id=$1 AND proveedor_id=$2 RETURNING *`,
@@ -106,12 +125,13 @@ export async function validateSupplier(ctx: Context, p: z.infer<typeof supplierR
       signal.efecto === "REVISION" ? "ALTA" : "BAJA", "Señal del modelo en la validación del proveedor",
       { es_demo: true, proveedor_id: p.proveedor_id, modelo: signal, requiere_revision: false }, `${signal.modelo}@${signal.version ?? "n/d"}`, enginePolicy]);
     const fields = { proveedor_id: p.proveedor_id, resultado_inicial: "PENDIENTE", resultado_final: after.estado_validacion,
-      motivo: late ? "CUPO_REDUCIDO_INSCRIPCION_TARDIA" : null, monto: after.cupo_autorizado, version_politica: enginePolicy,
+      motivo: reduced ? `CUPO_REDUCIDO_${reasons.join("_Y_")}` : null, monto: after.cupo_autorizado, version_politica: enginePolicy,
       version_modelo: `${signal.modelo}@${signal.version ?? "n/d"}:${signal.origen}` };
     await record(ctx, p.emergencia_id, "MODELO_EVALUADO", "proveedor_emergencia", after.id, null, { modelo: signal },
       p.justificacion, fields);
     await record(ctx, p.emergencia_id, inhabilitado ? "PROVEEDOR_INHABILITADO" : "PROVEEDOR_VALIDADO", "proveedor_emergencia",
       after.id, before, after, p.justificacion, fields);
-    return { inscripcion: after, rues, modelo: signal, cupo_reducido: late };
+    return { inscripcion: after, rues, modelo: signal, cupo_reducido: reduced, motivos_cupo_reducido: reasons,
+      cupo_objetivo: money(p.cupo_autorizado) };
   }, ["REVISOR", "COORDINADOR"]);
 }

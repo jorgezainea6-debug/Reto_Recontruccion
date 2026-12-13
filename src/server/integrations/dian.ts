@@ -49,6 +49,9 @@ export const fixtures: Fixture[] = [
   { nit: "DEMO-P-1", numero: "FE-1007", fecha: "2026-06-13", total: "15000000.00" },
   { nit: "DEMO-P-1", numero: "FE-1008", fecha: "2026-06-13", total: "7500000.00", servicio_caido: true },
   { nit: "DEMO-P-2", numero: "FE-2001", fecha: "2026-06-10", total: "4750000.00" },
+  // Proveedores inscritos durante la emergencia (DEMO-N-*): permiten completar factura → recibido → cupo progresivo.
+  { nit: "DEMO-N-1", numero: "FE-3101", fecha: "2026-06-20", total: "4600000.00" },
+  { nit: "DEMO-N-2", numero: "FE-3201", fecha: "2026-06-14", total: "1500000.00" },
 ];
 const catalog = new Map(fixtures.map(f => [syntheticCufe(f), f]));
 
