@@ -14,7 +14,7 @@ Se basa en la rama `Backper1` (`docs/CONTRATOS_INTEGRACION.md`, `src/server/serv
 | Homologación del catálogo `DEMO-PROD-1…10` | `config/homologacion_productos.json` | ✅ Propuesta (confirmar sección 8) |
 | ClickHouse: 9 `raw_*`, 7 `processed_*`, 6 `results_*` | `python -m scripts.cargar_clickhouse --recrear` | ✅ Local; Cloud pendiente de credenciales |
 | Contrato y ejemplos reales | [integracion.md](integracion.md) | ✅ |
-| Consumidor de outbox | — | ⏳ Diseño en la sección 6; se implementa al acordarlo |
+| Consumidor de outbox | `python -m scripts.consumir_outbox` | ✅ Probado con eventos reales del backend (sección 6) |
 
 Las funciones responden en milisegundos, sin base de datos: leen tablas precalculadas en `data/referencia/`.
 
@@ -45,7 +45,7 @@ Convención: `snake_case` en español con prefijo de capa. Estos nombres quedan 
 | Capa | Tablas |
 |---|---|
 | `raw_*` | `raw_secop_contratos`, `raw_secop_sanciones`, `raw_secop_cali`, `raw_tvec_items`, `raw_tvec_ordenes`, `raw_proveedores_registro`, `raw_rues`, `raw_dane_municipios`, `raw_ipc`, **`raw_eventos_outbox`** (nueva, sección 6) |
-| `processed_*` | `processed_precios`, `processed_referencia_precios`, `processed_contratos`, `processed_sanciones`, `processed_proveedores`, `processed_municipios`, `processed_ipc`; nuevas: **`processed_solicitudes`**, **`processed_asignaciones`**, **`processed_recibidos`**, **`processed_necesidades`** |
+| `processed_*` | `processed_precios`, `processed_referencia_precios`, `processed_contratos`, `processed_sanciones`, `processed_proveedores`, `processed_municipios`, `processed_ipc`; del backend: **`processed_solicitudes`**, **`processed_asignaciones`**, **`processed_recibidos`**, **`processed_necesidades`**, **`processed_dim_proveedores`**, **`processed_dim_municipios`**, **`processed_dim_productos`**, **`processed_dim_rubros`** |
 | `results_*` | `results_precios_cali`, `results_proveedores`, `results_metricas`, `results_indicadores_region`, `results_distribucion_precios`, `results_impacto`; nuevas: **`results_cobertura`**, **`results_equidad`** |
 
 El backend **no** consulta ClickHouse en el flujo transaccional (sección 5). ClickHouse alimenta el Laboratorio, los
@@ -123,9 +123,26 @@ export async function senalesModelos(p: { cantidad: string; precio_unitario: str
   `GET /api/productos/{id}/precio-referencia`, que resuelven el UUID a NIT o código y llaman a Python. Les recomiendo
   la segunda opción para no exponer NIT en el navegador.
 
-## 6. Consumidor de outbox (lo implementa Persona 2)
+## 6. Consumidor de outbox (implementado por Persona 2)
 
-**Diseño** (`python -m scripts.consumir_outbox`, ejecutado periódicamente):
+**Estado:** implementado y probado con **eventos reales de `Backper1`**. Se levantó la rama en una base local
+`escudo_dev` con sus propios `db:migrate`, `db:seed` y `db:verify`; los conteos coincidieron. Con su API se generaron
+13 eventos de 9 tipos: evaluaciones, asignaciones, reserva rechazada, cancelación parcial y aportes.
+
+- **Resultado:** 13/13 procesados con `intentos = 1`. Una reentrega simulada de 5 eventos dejó 13 filas con `FINAL`.
+- **Pruebas** (`tests/test_outbox.py`): 3 consumidores en paralelo procesan 1.000 eventos sin duplicar; con ClickHouse
+  caído los eventos pasan a ERROR, se reintentan hasta `--max-intentos` y luego se recuperan.
+
+```bash
+python -m scripts.consumir_outbox              # una pasada: drena la cola y recalcula indicadores
+python -m scripts.consumir_outbox --bucle 60   # cada 60 s
+python -m scripts.consumir_outbox --estado     # PENDIENTE / PROCESADO / ERROR / ERROR_AGOTADO
+```
+
+Requiere `OUTBOX_DATABASE_URL`: la URL **directa** de su base. Pide un rol con `SELECT` en el esquema `escudo` y
+`UPDATE` solo en `escudo.outbox`.
+
+**Cómo funciona:**
 
 1. En PostgreSQL: `SELECT … FROM escudo.outbox WHERE estado IN ('PENDIENTE','ERROR') AND intentos < 5 ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED`.
 2. Inserta en ClickHouse `raw_eventos_outbox`, una tabla `ReplacingMergeTree` con `ORDER BY event_id`. Si un evento
@@ -143,6 +160,25 @@ export async function senalesModelos(p: { cantidad: string; precio_unitario: str
 | Cobertura = recibido validado / necesidad, por municipio, producto y periodo | `ASIGNACION_CREADA`, `ASIGNACION_CANCELADA` | `NECESIDAD_REGISTRADA` y `NECESIDAD_ACTUALIZADA` (`necesidad_id, municipio_id, rubro_id, producto_id, periodo_inicio, periodo_fin, cantidad_necesaria, urgencia, nivel_afectacion`) · `RECIBIDO_REGISTRADO` y `RECIBIDO_VALIDADO` (`recibido_id, asignacion_id, necesidad_id, cantidad_recibida, validado`) |
 | Equidad: asignado por habitante frente a vulnerabilidad; tasa de alertas y bloqueos por tamaño de proveedor y por municipio | `SOLICITUD_EVALUADA`, `SOLICITUD_BLOQUEADA`, `SOLICITUD_RETENIDA`, `ASIGNACION_CREADA` | Agregar a `SOLICITUD_EVALUADA` el campo `senales_modelos: [{origen, estado, efecto, version_modelo}]` · `ALERTA_CREADA` y `ALERTA_CERRADA` (`alerta_id, solicitud_id, tipo, severidad`) · `REVISION_RESUELTA` (`solicitud_id, resultado, tiempo_resolucion_min`) |
 | Control de pagos | — | `FACTURA_REGISTRADA` (`factura_id, asignacion_id, monto, cufe_duplicado`) · `PAGO_REGISTRADO` (`pago_id, asignacion_id, monto, es_simulado`) |
+
+**Lo que ya calcula el consumidor** (`results_cobertura`, `results_equidad`):
+
+- **Cobertura:** el estado actual se lee directamente de PostgreSQL (necesidades, asignaciones, recibidos), en
+  solo lectura y con una instantánea consistente. Por eso **ya funciona con su seed**, sin esperar eventos nuevos.
+  Sigue su regla: primero suma los recibidos VALIDADOS por asignación y después por necesidad; las cancelaciones
+  parciales reducen la cantidad asignada.
+- **Equidad** (formato largo `dimension, grupo, indicador, valor, n`):
+  - por municipio: cobertura media, cobertura ponderada por urgencia, necesidades urgentes sin asignar, asignado
+    vigente y % de solicitudes bloqueadas;
+  - por tamaño de proveedor y por nivel del Modelo 2: asignado y % de bloqueadas;
+  - globales: dispersión de cobertura entre municipios, brecha máxima–mínima, correlación urgencia–cobertura.
+  - Con códigos DIVIPOLA reales agrega asignado por habitante e IPM del DANE.
+- **Hallazgo con su seed:** el proveedor `DEMO-P-16` (perfil `ATIPICO_SINTETICO`, Modelo 2 = ALTO) recibió una
+  asignación sin revisión porque el motor aún no llama a los modelos. Es justo el caso que resuelve la integración
+  de la sección 5.
+
+Los eventos nuevos de la tabla anterior siguen siendo útiles: dan el **historial** (cuándo se cubrió cada necesidad)
+y `REVISION_RESUELTA` da la etiqueta para medir la precisión de los modelos.
 
 `REVISION_RESUELTA` es clave a futuro: es la **única etiqueta real** («la revisión confirmó o descartó») para medir la
 precisión de los modelos. El tamaño del proveedor y la población del municipio no tienen que viajar en el evento: el

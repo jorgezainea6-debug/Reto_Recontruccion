@@ -116,6 +116,9 @@ pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + Clic
 - **Demo y video:** `python -m scripts.agregados_persona3 && python -m scripts.graficas_video` → página `/demo`,
   imágenes en `docs/video/` y cifras en [docs/impacto.md](docs/impacto.md).
 - Revisión de los cambios en el motor: [docs/revision_persona1.md](docs/revision_persona1.md).
+- **Integración con el backend (Persona 1):** [docs/acuerdo_integracion.md](docs/acuerdo_integracion.md). Consumidor de
+  outbox → ClickHouse con indicadores de cobertura y equidad: `python -m scripts.consumir_outbox [--bucle 60]`
+  (requiere `OUTBOX_DATABASE_URL`).
 
 ## Fuentes vía Croma (detalle)
 
