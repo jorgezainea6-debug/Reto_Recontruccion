@@ -78,7 +78,13 @@ function Panel({ emergencia, usuario }: { emergencia: string; usuario: Usuario }
 
   return (
     <>
-      <Tarjeta titulo="Preparar solicitud">
+      {!puede("ACTOR", "COORDINADOR") && (
+        <Tarjeta titulo="Preparar solicitud">
+          <p className="text-sm text-texto-2">Solo un actor financiador o el coordinador pueden evaluar y reservar solicitudes.
+            Con el rol {usuario.rol} esta vista es de consulta: abajo están las asignaciones registradas.</p>
+        </Tarjeta>
+      )}
+      {puede("ACTOR", "COORDINADOR") && <Tarjeta titulo="Preparar solicitud">
         <Cargando cargando={rubros.cargando || catalogo.cargando} error={rubros.error ?? catalogo.error ?? proveedores.error ?? actores.error} />
         <form onSubmit={evaluar} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {sel("actor_id", "Actor que financia", listaActores.map(a => ({ v: a.id, t: a.nombre })))}
@@ -102,7 +108,7 @@ function Panel({ emergencia, usuario }: { emergencia: string; usuario: Usuario }
             Autorización demo (sin ella, una solicitud limpia queda en revisión)</label>
           <div className="sm:col-span-2 xl:col-span-3"><Boton type="submit" enviando={evaluacion.cargando}>Evaluar (no reserva dinero)</Boton></div>
         </form>
-      </Tarjeta>
+      </Tarjeta>}
 
       {(evaluacion.r || evaluacion.error) && (
         <Tarjeta titulo="Resultado de la evaluación">
