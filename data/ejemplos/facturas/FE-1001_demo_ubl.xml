@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <!-- FACTURA SINTÉTICA DE DEMOSTRACIÓN: no es un documento DIAN real -->
+  <cbc:UBLVersionID>UBL 2.1</cbc:UBLVersionID>
+  <cbc:ID>FE-1001</cbc:ID>
+  <cbc:UUID schemeName="CUFE-SHA384">78D0214DA3DBF01729403E843A924AECF6C87F7C61CDF5A8C6E738734F66AAA8820CFDE4B07B65A706F16346D5E9C98E</cbc:UUID>
+  <cbc:IssueDate>2026-06-10</cbc:IssueDate>
+  <cbc:DocumentCurrencyCode>COP</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme>
+    <cbc:RegistrationName>Proveedor ficticio DEMO 1</cbc:RegistrationName><cbc:CompanyID>DEMO-P-1</cbc:CompanyID>
+  </cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PartyTaxScheme>
+    <cbc:RegistrationName>Gobierno Nacional DEMO</cbc:RegistrationName><cbc:CompanyID>DEMO-A-1</cbc:CompanyID>
+  </cac:PartyTaxScheme></cac:Party></cac:AccountingCustomerParty>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="COP">0.00</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="COP">15000000.00</cbc:LineExtensionAmount>
+    <cbc:TaxInclusiveAmount currencyID="COP">15000000.00</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="COP">15000000.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="94">10000</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="COP">15000000.00</cbc:LineExtensionAmount>
+    <cac:Item><cbc:Description>Agua embotellada (botella)</cbc:Description></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="COP">1500.00</cbc:PriceAmount></cac:Price>
+  </cac:InvoiceLine>
+</Invoice>

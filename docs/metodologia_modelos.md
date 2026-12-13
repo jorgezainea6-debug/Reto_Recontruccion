@@ -96,6 +96,45 @@ Resumen para jurados y equipo. Detalle y tablas completas: [modelo1_sobrecostos.
 - **Equidad:** sin calibrar, las PYME recibían nivel ALTO 1,97 veces más que las no PYME. Con el percentil calibrado
   por segmento la razón es **0,99**. La condición de PYME no entra al modelo.
 
+## Evaluación dentro del flujo real (integración con el backend)
+
+Además de las métricas offline, los dos modelos se probaron **en el motor del backend** (rama `Backper1` con el
+parche `p2/cupo-progresivo`) con `scripts/aceptacion.py`, una prueba de caja negra por HTTP con la sesión de cada rol.
+Resultado: **20/20 criterios** ([aceptacion.md](aceptacion.md)).
+
+| Criterio | Entrada | Respuesta del modelo (`origen = REAL`, v0.2.0) | Efecto en el motor |
+|---|---|---|---|
+| 11 · sobrecosto | Colchoneta a $520.000 | RIESGO_ALTO (el backend lo rotula ATIPICO): +126 % sobre la mediana ($230.134) de 1.172 compras comparables; límite $465.127 | REVISION con alerta `SOBRECOSTO_DETECTADO` |
+| 12 · proveedor atípico | `DEMO-P-16` (perfil atípico) | ALTO (rotulado ATIPICO), percentil 0,9967 | REVISION con alerta `PROVEEDOR_ATIPICO` |
+| 2 y 3 · proveedor nuevo | `DEMO-N-1` sin historial | HISTORIAL_INSUFICIENTE (el modelo propone AVISO) | **No** se excluye: cupo inicial reducido al 50 %, que crece con entregas validadas. Desde la Fase D el motor manda la primera asignación a REVISION (decisión P2-04 en [acuerdo_integracion.md](acuerdo_integracion.md) §10) |
+| 9 · asignación válida | Agua 10.000 × $1.500 | NORMAL | ASIGNADA |
+
+Si la API de modelos no responde, el backend marca `origen = NO_EVALUADO` y manda a REVISION: nunca aprueba sin
+evaluar.
+
+**Medición futura de precisión.** La etiqueta real es la decisión humana de cada revisión (APROBAR o RECHAZAR en
+`escudo.revisiones`). Con ella se podrá medir la precisión de las alertas por versión. Hoy no hay suficientes
+revisiones reales para reportarla.
+
+## Extractor de facturas (reglas, no aprendizaje automático)
+
+`escudo/documentos/facturas.py` · `POST /api/py/facturas/extraer` · pruebas: `tests/test_facturas_extraccion.py`.
+
+| Formato | Método | Confianza por campo |
+|---|---|---|
+| XML UBL DIAN (`Invoice` o `AttachedDocument`) | Lectura estructurada; rechaza `DOCTYPE`/`ENTITY` | 0,95–0,99 |
+| PDF con texto | Expresiones regulares: CUFE de 96 hex, NIT con dígito de verificación, totales y líneas cantidad × precio | 0,5–0,9 |
+| PDF escaneado o imagen | Sin OCR: se guarda con su hash y se exige digitación | 0 |
+
+Validaciones:
+
+- Consistencia aritmética de la factura: suma de líneas, cantidad × precio y subtotal + impuestos.
+- Comparación contra la asignación: NIT del proveedor, cantidad, precio aprobado y total autorizado.
+- Evaluación de cada línea con el Modelo 1 (precio frente a SECOP/TVEC).
+
+Los campos con confianza menor que 0,8 se marcan para **corrección manual**. La validación DIAN no se consulta y se
+declara así.
+
 ## Limitaciones generales
 
 1. Sin etiquetas de irregularidad: ningún modelo es un clasificador de fraude, y las métricas sintéticas están
@@ -105,3 +144,5 @@ Resumen para jurados y equipo. Detalle y tablas completas: [modelo1_sobrecostos.
 4. Un 31 % de las compras nacionales de prueba no llega a 30 comparables y va a revisión por evidencia
    insuficiente; en Cali, el 14 %.
 5. 2010–2011 solo tiene contexto contractual: no hay precios unitarios para evaluar.
+6. Las cifras del flujo real provienen de datos de demostración; muestran que la integración funciona, no la
+   precisión en producción.

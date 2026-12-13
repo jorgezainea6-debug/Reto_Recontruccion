@@ -6,6 +6,7 @@ import { attachment, decode, describe, store } from "./documentos";
 import { municipality } from "./financiacion";
 import { active, allocation, day, decision, eventFields, guarded, inRange, positiveQuantity, reject } from "./documental";
 import { normalizeNumber } from "../integrations/dian";
+import { increasedQuota, quotaPolicy } from "./proveedores";
 
 export const receiptData = scope.extend({
   factura_id: uuid,
@@ -98,12 +99,38 @@ export async function reviewReceipt(ctx: Context, p: z.infer<typeof receiptRevie
     const { rows: [after] } = await ctx.db.query(`UPDATE escudo.recibidos SET estado=$2,usuario_validacion_id=$3,
       fecha_validacion=now() WHERE id=$1 RETURNING id,estado,usuario_validacion_id,fecha_validacion`,
     [before.id, state, ctx.user.id]);
+    const cupo = state === "VALIDADO" ? await raiseQuota(ctx, p, a, before) : null;
     await record(ctx, p.emergencia_id, state === "VALIDADO" ? "RECIBIDO_VALIDADO" : "RECIBIDO_RECHAZADO",
       "recibidos", before.id, before, { ...after, alcance: scopeNote }, p.justificacion,
       eventFields(a, { factura_id: before.factura_id, recibido_id: before.id, cantidad: before.cantidad_recibida,
         resultado_inicial: "PENDIENTE", resultado_final: state, motivo: p.decision === "RECHAZAR" ? "DECISION_REVISOR" : null }));
-    return { recibido: { ...before, ...after }, alcance: scopeNote };
+    return { recibido: { ...before, ...after }, alcance: scopeNote, cupo };
   }, ["REVISOR", "COORDINADOR"]);
+}
+
+// Cupo progresivo: una entrega validada aumenta el cupo de un proveedor con cupo reducido, hasta su objetivo.
+// Corre dentro de la misma transacción y después del bloqueo de la emergencia (mismo orden de bloqueos).
+async function raiseQuota(ctx: Context, p: { emergencia_id: string; justificacion: string },
+  a: { proveedor_id: string }, receipt: { id: string; factura_id: string; cantidad_recibida: string }) {
+  const { rows: [pe] } = await ctx.db.query(`SELECT pe.id,pe.cupo_autorizado,pe.evidencia_validacion,f.precio_unitario
+    FROM escudo.proveedor_emergencia pe JOIN escudo.facturas f ON f.id=$3
+    WHERE pe.emergencia_id=$1 AND pe.proveedor_id=$2 FOR UPDATE OF pe`, [p.emergencia_id, a.proveedor_id, receipt.factura_id]);
+  const ev = pe?.evidencia_validacion ?? {};
+  if (!pe || !ev.cupo_reducido || !ev.cupo_objetivo) return null;
+  const entregado = new D(receipt.cantidad_recibida).times(pe.precio_unitario).toDecimalPlaces(2, D.ROUND_DOWN);
+  const nuevo = increasedQuota(pe.cupo_autorizado, ev.cupo_objetivo, entregado.toFixed(2));
+  if (nuevo.lte(pe.cupo_autorizado)) return null;
+  const detalle = { recibido_id: receipt.id, factura_id: receipt.factura_id, valor_entregado: entregado.toFixed(2),
+    cupo_anterior: pe.cupo_autorizado, cupo_nuevo: nuevo.toFixed(2), cupo_objetivo: ev.cupo_objetivo,
+    fecha: new Date().toISOString(), politica: quotaPolicy.version };
+  const completo = nuevo.gte(ev.cupo_objetivo);
+  const evidence = { ...ev, cupo_reducido: !completo, incrementos_cupo: [...(ev.incrementos_cupo ?? []), detalle] };
+  await ctx.db.query(`UPDATE escudo.proveedor_emergencia SET cupo_autorizado=$2,evidencia_validacion=$3 WHERE id=$1`,
+    [pe.id, nuevo.toFixed(2), evidence]);
+  await record(ctx, p.emergencia_id, "CUPO_INCREMENTADO", "proveedor_emergencia", pe.id,
+    { cupo_autorizado: pe.cupo_autorizado }, { cupo_autorizado: nuevo.toFixed(2), cupo_objetivo: ev.cupo_objetivo },
+    p.justificacion, { proveedor_id: a.proveedor_id, ...detalle, version_politica: quotaPolicy.version });
+  return detalle;
 }
 
 export const receiptQuery = scopedPage.extend({ asignacion_id: uuid.optional(), factura_id: uuid.optional() });

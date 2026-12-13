@@ -55,6 +55,15 @@ _UNIDAD_EXPLICITA = {"KG": "KG", "KGS": "KG", "KILO": "KG", "KILOS": "KG", "KILO
                      "L": "L", "LT": "L", "LTS": "L", "LITRO": "L", "LITROS": "L"}
 
 
+def _codigo_por_nombre(producto: str) -> str | None:
+    """'Colchonetas (unidad)' → 'DEMO-PROD-4': así envía el producto el adaptador del backend (ml.ts)."""
+    nombre = texto_clave(re.sub(r"\s*\([^)]*\)\s*$", "", producto))
+    for codigo, h in homologacion_productos().items():
+        if texto_clave(h.get("nombre", "")) == nombre:
+            return codigo
+    return None
+
+
 def efecto_motor(tipo: str, estado: str) -> str:
     """NINGUNO | AVISO | REVISION según config/policies.json (nunca BLOQUEO)."""
     return politicas()["motor"][tipo].get(estado, "REVISION")
@@ -128,6 +137,7 @@ def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_un
         "politica": pol["version"], "producto_normalizado": None, "producto_nombre": None,
         "unidad_comparacion": None, "nivel_referencia": None, "precio_unitario": precio_unitario,
         "cantidad": cantidad, "region": region,
+        "fecha": meta.get("fecha_corte_datos"), "fecha_corte": meta.get("fecha_corte_datos"),
     }
 
     def insuficiente(motivo: str, **extra) -> dict:
@@ -137,6 +147,8 @@ def evaluar_precio(producto: str, cantidad: float, region: str | None, precio_un
         return r
 
     regla = None
+    if not codigo_producto and not codigo_catalogo:
+        codigo_producto = _codigo_por_nombre(producto)
     if codigo_producto:
         h = homologacion_productos().get(str(codigo_producto).strip())
         if h is None:
