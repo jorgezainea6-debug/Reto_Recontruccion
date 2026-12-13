@@ -188,6 +188,18 @@ Para analítica: cuenta facturado, recibido y pagado a partir de eventos distint
 - **Sin ClickHouse configurado** el comando termina con error y no toca el outbox. Solo en bases locales se admite `--archivo=<ruta.jsonl>` para pruebas.
 - **Variables:** `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DATABASE`, y opcionalmente `SYNC_LOTE` (100) y `SYNC_MAX_LOTES` (20).
 
+### Estado en la Fase D
+
+- **ClickHouse no está configurado** en ningún entorno del backend: `CLICKHOUSE_URL`, `CLICKHOUSE_USER` y `CLICKHOUSE_PASSWORD` están vacías. No se ejecutó `sync:events` contra un destino real ni se reenviaron eventos históricos.
+- **Dos esquemas conviven sin choque:**
+  - el del backend, la tabla `eventos_outbox` en `CLICKHOUSE_DATABASE`;
+  - el analítico de Persona 2, `sql/clickhouse/001_schema.sql`, con tablas `raw_*`, `processed_*` y `results_*` en la base `escudo`, que Python carga mediante `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT` y `CLICKHOUSE_SECURE`.
+- Persona 2 propuso llamar `raw_eventos_outbox` a la tabla de eventos. **Está pendiente de acordar**: no se renombró ni se creó ninguna tabla.
+
+### Modelos (Fase D)
+
+El backend consume los modelos por HTTP (opción B) en `ML_API_URL`, que incluye `/api/py`. El contrato, la validación y los estados están en [API.md](API.md#fase-d-sesión-catálogos-equidad-y-modelos-reales).
+
 ## Referencia inicial en millones de COP
 
 | Rubro | Porcentaje | Tope | Asignado | Saldo | Pagado |

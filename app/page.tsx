@@ -1,81 +1,135 @@
 "use client";
 
 import Grafico, { ESTADOS, SERIES } from "@/components/Grafico";
-import { Aviso, EnConstruccion, Encabezado, Kpi, Tabla, Tarjeta } from "@/components/ui";
-import { formatoCOP, useApi } from "@/lib/api";
-import type { Resumen, Rubro } from "@/lib/tipos";
+import { Cargando, Estado, Sintetico, TablaApi } from "@/components/Operacion";
+import { ConSesion, useSesion } from "@/components/Sesion";
+import { Encabezado, Kpi, Tarjeta } from "@/components/ui";
+import { cop, numero, useConsulta, valor } from "@/lib/escudo";
+
+type Presupuesto = Record<"presupuesto_total" | "asignado_acumulado" | "pagado" | "comprometido_pendiente" | "saldo_global"
+  | "reserva_contingencia" | "disponible_operativo" | "deficit_global", string>;
+type Rubro = { rubro_id: string; codigo: string; nombre: string; es_reserva: boolean; tope: string; asignado_acumulado: string;
+  pagado: string; comprometido_pendiente: string; saldo: string; estado: string };
+type Tablero = {
+  ejecucion_documental: Record<string, string | number | boolean>;
+  solicitudes: { estado: string; total: number; monto: string }[];
+  alertas: { tipo: string; estado: string; total: number; requieren_revision: number; bloquean_pago: number }[];
+  cola_revision: number;
+  necesidades: Record<string, number>;
+  outbox: { estado: string; total: number }[];
+};
 
 export default function CentroDeControl() {
-  const { datos, error, cargando } = useApi<Resumen>("/resumen");
-
   return (
     <>
       <Encabezado titulo="Centro de Control" subtitulo="Panorama consolidado de recursos, alertas y cobertura" />
-      <Aviso error={error} cargando={cargando} />
-      {datos && (
+      <ConSesion>{({ emergencia }) => <Panel emergencia={emergencia.id} />}</ConSesion>
+    </>
+  );
+}
+
+const colorEstado = (e: string) => e === "ASIGNADA" ? ESTADOS.ELEGIBLE : ESTADOS[e as keyof typeof ESTADOS] ?? SERIES[0];
+
+function Panel({ emergencia }: { emergencia: string }) {
+  const { puede } = useSesion();
+  const q = `?emergencia_id=${emergencia}`;
+  const p = useConsulta<Presupuesto>(`/presupuesto${q}`);
+  const r = useConsulta<Rubro[]>(`/rubros${q}`);
+  const t = useConsulta<Tablero>(puede("COORDINADOR", "REVISOR", "AUDITOR") ? `/dashboard${q}` : null);
+  const rubros = (r.datos ?? []).filter(x => !x.es_reserva);
+  const doc = t.datos?.ejecucion_documental;
+
+  return (
+    <>
+      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-texto-2"><Sintetico /> Escenario demo en PostgreSQL. Las cifras se calculan en el servidor con aritmética decimal.</p>
+      <Cargando cargando={p.cargando} error={p.error} />
+      {p.datos && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-            <Kpi etiqueta="Presupuesto consolidado" valor={formatoCOP(datos.kpis.presupuesto_total)} />
-            <Kpi etiqueta="Asignado" valor={formatoCOP(datos.kpis.asignado)} />
-            <Kpi etiqueta="Disponible" valor={formatoCOP(datos.kpis.disponible)} />
-            <Kpi etiqueta="Pagado" valor={formatoCOP(datos.kpis.pagado)} />
+          <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+            <Kpi etiqueta="Presupuesto habilitado" valor={cop(p.datos.presupuesto_total)} />
+            <Kpi etiqueta="Asignado" valor={cop(p.datos.asignado_acumulado)} />
+            <Kpi etiqueta="Pagado (simulado)" valor={cop(p.datos.pagado)} />
+            <Kpi etiqueta="Comprometido pendiente" valor={cop(p.datos.comprometido_pendiente)} />
           </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-            <Kpi etiqueta="Actores" valor={datos.kpis.actores} />
-            <Kpi etiqueta="Proveedores" valor={datos.kpis.proveedores} />
-            <Kpi etiqueta="Alertas activas" valor={datos.kpis.alertas} />
-            <Kpi etiqueta="Compras retenidas" valor={datos.kpis.retenidas} />
+          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+            <Kpi etiqueta="Saldo global" valor={cop(p.datos.saldo_global)} />
+            <Kpi etiqueta="Reserva de contingencia" valor={cop(p.datos.reserva_contingencia)} />
+            <Kpi etiqueta="Disponible operativo" valor={cop(p.datos.disponible_operativo)} />
+            <Kpi etiqueta="Alertas en cola de revisión" valor={t.datos ? numero(t.datos.cola_revision) : "—"} />
           </div>
-
-          <Tarjeta titulo="Estado de los rubros (COP)">
-            <Grafico
-              data={[
-                {
-                  type: "bar", name: "Asignado", x: datos.rubros.map((r) => r.nombre), y: datos.rubros.map((r) => r.asignado),
-                  marker: { color: SERIES[0], line: { color: "#ffffff", width: 2 } },
-                  hovertemplate: "%{x}<br>Asignado: $%{y:,.0f}<extra></extra>",
-                },
-                {
-                  type: "bar", name: "Saldo disponible", x: datos.rubros.map((r) => r.nombre), y: datos.rubros.map((r) => r.saldo),
-                  marker: { color: SERIES[1], line: { color: "#ffffff", width: 2 } },
-                  hovertemplate: "%{x}<br>Saldo: $%{y:,.0f}<extra></extra>",
-                },
-              ]}
-              layout={{ barmode: "stack", yaxis: { tickprefix: "$", tickformat: ".2s" } }}
-            />
-            <Tabla<Rubro>
-              filas={datos.rubros}
-              columnas={[
-                { clave: "nombre", titulo: "Rubro" },
-                { clave: "tope", titulo: "Tope", formato: (v) => formatoCOP(v as number) },
-                { clave: "asignado", titulo: "Asignado", formato: (v) => formatoCOP(v as number) },
-                { clave: "saldo", titulo: "Saldo", formato: (v) => formatoCOP(v as number) },
-                { clave: "estado", titulo: "Estado" },
-              ]}
-            />
-          </Tarjeta>
-
-          {datos.decisiones.length > 0 && (
-            <Tarjeta titulo="Decisiones del motor (número de asignaciones)">
-              <Grafico
-                alto={200}
-                data={[{
-                  type: "bar", orientation: "h",
-                  y: datos.decisiones.map((d) => d.decision), x: datos.decisiones.map((d) => d.n),
-                  marker: { color: datos.decisiones.map((d) => ESTADOS[d.decision]) },
-                  text: datos.decisiones.map((d) => String(d.n)), textposition: "outside",
-                  hovertemplate: "%{y}: %{x}<extra></extra>",
-                }]}
-                layout={{ margin: { t: 10, r: 30, b: 30, l: 90 } }}
-              />
-            </Tarjeta>
-          )}
         </>
       )}
-      <EnConstruccion responsable="Persona 1 + Persona 3" pendientes={[
-        "Sobrecostos identificados (desde resultados del Modelo 1)",
-        "Indicadores de cobertura territorial",
-      ]} />
+
+      <Tarjeta titulo="Estado de los rubros (COP)">
+        <Cargando cargando={r.cargando} error={r.error} />
+        {rubros.length > 0 && <>
+          <Grafico
+            data={[
+              { type: "bar", name: "Asignado", x: rubros.map(x => x.nombre), y: rubros.map(x => valor(x.asignado_acumulado)),
+                marker: { color: SERIES[0], line: { color: "#ffffff", width: 2 } }, hovertemplate: "%{x}<br>Asignado: $%{y:,.0f}<extra></extra>" },
+              { type: "bar", name: "Saldo", x: rubros.map(x => x.nombre), y: rubros.map(x => valor(x.saldo)),
+                marker: { color: SERIES[1], line: { color: "#ffffff", width: 2 } }, hovertemplate: "%{x}<br>Saldo: $%{y:,.0f}<extra></extra>" },
+            ]}
+            layout={{ barmode: "stack", yaxis: { tickprefix: "$", tickformat: ".2s" } }}
+          />
+          <TablaApi filas={r.datos ?? []} clave={x => x.rubro_id} columnas={[
+            { titulo: "Rubro", celda: x => <>{x.nombre}{x.es_reserva && <span className="ml-1 text-xs text-texto-3">(reserva)</span>}</> },
+            { titulo: "Tope", celda: x => cop(x.tope), derecha: true },
+            { titulo: "Asignado", celda: x => cop(x.asignado_acumulado), derecha: true },
+            { titulo: "Pagado", celda: x => cop(x.pagado), derecha: true },
+            { titulo: "Saldo", celda: x => cop(x.saldo), derecha: true },
+            { titulo: "Estado", celda: x => <Estado valor={x.estado} /> },
+          ]} />
+        </>}
+      </Tarjeta>
+
+      {t.error && <Cargando cargando={false} error={t.error} />}
+      {t.datos && doc && (
+        <>
+          <div className="grid gap-0 xl:grid-cols-2 xl:gap-6">
+            <Tarjeta titulo="Decisiones del motor (solicitudes por estado)">
+              {t.datos.solicitudes.length ? <Grafico alto={240} data={[{
+                type: "bar", orientation: "h", y: t.datos.solicitudes.map(d => d.estado), x: t.datos.solicitudes.map(d => d.total),
+                marker: { color: t.datos.solicitudes.map(d => colorEstado(d.estado)) },
+                text: t.datos.solicitudes.map(d => String(d.total)), textposition: "outside", hovertemplate: "%{y}: %{x}<extra></extra>",
+              }]} layout={{ margin: { t: 10, r: 30, b: 30, l: 100 }, xaxis: { title: { text: "Solicitudes" }, rangemode: "tozero" } }} />
+                : <p className="py-12 text-center text-sm text-texto-2">No hay solicitudes registradas.</p>}
+            </Tarjeta>
+            <Tarjeta titulo="Ejecución documental (agregada por factura)">
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                {([["Facturas", numero(doc.facturas as number)],
+                  ["Facturado vigente", cop(doc.monto_facturado as string)],
+                  ["Facturado validado", cop(doc.monto_facturado_validado as string)],
+                  ["Recibido validado (valorizado)", cop(doc.monto_recibido_validado as string)],
+                  ["Pagado (simulado)", cop(doc.monto_pagado as string)],
+                  ["Disponible para pago", cop(doc.monto_disponible_por_factura as string)]] as const).map(([k, v]) => (
+                  <div key={k} className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>
+                ))}
+              </dl>
+              <p className="mt-2 text-xs text-texto-3">Pagos simulados: no se mueve dinero real.</p>
+            </Tarjeta>
+          </div>
+          <div className="grid gap-0 xl:grid-cols-2 xl:gap-6">
+            <Tarjeta titulo="Alertas por tipo y estado">
+              <TablaApi filas={t.datos.alertas} clave={a => a.tipo + a.estado} columnas={[
+                { titulo: "Tipo", celda: a => <code className="text-xs">{a.tipo}</code> },
+                { titulo: "Estado", celda: a => <Estado valor={a.estado} /> },
+                { titulo: "Total", celda: a => a.total, derecha: true },
+                { titulo: "Requieren revisión", celda: a => a.requieren_revision, derecha: true },
+                { titulo: "Bloquean pago", celda: a => a.bloquean_pago, derecha: true },
+              ]} />
+            </Tarjeta>
+            <Tarjeta titulo="Cobertura de necesidades">
+              <dl className="grid grid-cols-3 gap-3 text-sm">
+                {Object.entries(t.datos.necesidades).map(([k, v]) => (
+                  <div key={k} className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">{k.replaceAll("_", " ")}</dt><dd className="font-semibold">{v}</dd></div>
+                ))}
+              </dl>
+              <p className="mt-3 text-xs text-texto-3">Eventos del outbox: {t.datos.outbox.map(o => `${o.estado} ${o.total}`).join(" · ") || "sin eventos"}</p>
+            </Tarjeta>
+          </div>
+        </>
+      )}
     </>
   );
 }

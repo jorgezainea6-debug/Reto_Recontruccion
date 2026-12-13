@@ -26,13 +26,17 @@ class PostgresConfig:
     db: str = os.getenv("POSTGRES_DB", "escudo")
     user: str = os.getenv("POSTGRES_USER", "escudo")
     password: str = os.getenv("POSTGRES_PASSWORD", "")
+    driver: str = os.getenv(
+        "POSTGRES_DRIVER", "psycopg" if os.getenv("VERCEL") == "1" else "pg8000"
+    )
 
     @property
     def url(self) -> str:
+        driver_url = f"postgresql+{self.driver}://"
         if self.database_url:
             # SQLAlchemy necesita el driver explícito (psycopg v3)
-            return re.sub(r"^postgres(ql)?://", "postgresql+psycopg://", self.database_url)
-        return f"postgresql+psycopg://{self.user}:{self.password}@{self.host}:{self.port}/{self.db}"
+            return re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", driver_url, self.database_url)
+        return f"{driver_url}{self.user}:{self.password}@{self.host}:{self.port}/{self.db}"
 
 
 @dataclass(frozen=True)
@@ -48,4 +52,5 @@ class ClickHouseConfig:
 POSTGRES = PostgresConfig()
 CLICKHOUSE = ClickHouseConfig()
 USUARIO_DEMO = os.getenv("ESCUDO_USUARIO_DEMO", "operador.demo")
+CROMA_API_KEY = os.getenv("CROMA_API_KEY", "").strip()
 EN_VERCEL = os.getenv("VERCEL") == "1"

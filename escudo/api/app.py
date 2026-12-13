@@ -11,7 +11,7 @@ from fastapi import FastAPI
 
 from escudo import __version__
 from escudo.api.comun import PREFIJO
-from escudo.api.rutas import auditoria, presupuesto, proveedores, territorial
+from escudo.api.rutas import auditoria, modelos, presupuesto, proveedores, territorial
 from escudo.db import clickhouse, postgres
 
 app = FastAPI(
@@ -32,5 +32,5 @@ def salud() -> dict:
     }
 
 
-for modulo in (presupuesto, proveedores, territorial, auditoria):
+for modulo in (presupuesto, proveedores, modelos, territorial, auditoria):
     app.include_router(modulo.router, prefix=PREFIJO)

@@ -1,7 +1,9 @@
 # No subir a Vercel lo que no se usa en producción
 .venv
 venv
-data
+# data/referencia SÍ se despliega (tablas del Modelo 1 para la API)
+data/raw
+data/processed
 notebooks
 tests
 modelos_entrenados

@@ -67,7 +67,7 @@ describe.skipIf(!url)("Fase C: modelos, motor integrado y revisión humana", () 
     expect(r).toMatchObject({ estado: "REVISION", controles_estadisticos: "NO_DISPONIBLES",
       modelos: { precio: { estado: "NO_DISPONIBLE", origen: "NO_EVALUADO" }, proveedor: { estado: "NO_DISPONIBLE" } } });
     expect((await alertsOf(r.solicitud_id as string)).map(a => a.tipo)).toEqual(["MODELO_NO_DISPONIBLE", "MODELO_NO_DISPONIBLE"]);
-    const outside = await evaluateModels({ producto_id: randomUUID(), producto: "X", unidad: "u", municipio_id: "D0001",
+    const outside = await evaluateModels({ producto_id: randomUUID(), codigo_producto: "X", producto: "X", unidad: "u", municipio_id: "D0001",
       cantidad: "1", precio_unitario: "1", proveedor_id: randomUUID(), nit: "X", perfil: null, demo: false });
     expect(outside.precio.estado).toBe("NO_DISPONIBLE");
   });
@@ -76,8 +76,10 @@ describe.skipIf(!url)("Fase C: modelos, motor integrado y revisión humana", () 
     vi.stubEnv("ML_API_URL", "http://ml.test/api/py");
     const calls: string[] = [];
     let priceState = "RIESGO_ALTO", effect = "REVISION";
-    vi.stubGlobal("fetch", async (u: string) => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
       calls.push(u);
+      if (init?.body) bodies.push(JSON.parse(String(init.body)));
       return new Response(JSON.stringify(u.includes("/precio") ? { estado: priceState, precio_ofertado: 1500.0,
         precio_referencia: 1100.5, intervalo_esperado: [800, 1400], diferencia_pct: 36.3, n_observaciones: 94,
         explicacion: "Supera Q3 + 1,5 IQR", version_modelo: "sobrecostos-precios v0.2.0", efecto_motor: effect } :
@@ -89,9 +91,34 @@ describe.skipIf(!url)("Fase C: modelos, motor integrado y revisión humana", () 
       precio: { estado: "ATIPICO", origen: "REAL", version: "0.2.0", precio_referencia: "1100.5", limite_superior: "1400" },
       proveedor: { estado: "NORMAL", origen: "REAL", percentil_anomalia: "0.4" } } });
     expect(calls).toEqual(["http://ml.test/api/py/evaluar/precio", "http://ml.test/api/py/evaluar/proveedor/DEMO-P-1"]);
+    // Homologación: código del catálogo transaccional, unidad y municipio (D0001 → referencia nacional en Python).
+    expect(bodies[0]).toEqual({ producto: "Agua embotellada", codigo_producto: "DEMO-PROD-1", unidad_medida: "botella",
+      cantidad: 10000, precio_unitario: 1500, region: "D0001" });
     priceState = "ATENCION"; effect = "AVISO";
     const notice = await evaluate(next(actor), order({}));
     expect(notice).toMatchObject({ estado: "ELEGIBLE", riesgo_integral: "AVISO" });
+  });
+
+  it("D4: respuesta mal formada, error HTTP o tiempo agotado dan NO_DISPONIBLE, nunca NORMAL", async () => {
+    vi.stubEnv("ML_API_URL", "http://ml.test/api/py");
+    const input = { producto_id: id("producto"), codigo_producto: "DEMO-PROD-1", producto: "Agua embotellada",
+      unidad: "botella", municipio_id: "D0001", cantidad: "10", precio_unitario: "1500", proveedor_id: id("proveedor"),
+      nit: "DEMO-P-1", perfil: "TRAYECTORIA", demo: true };
+    // Estado desconocido y efecto BLOQUEO: el esquema los rechaza.
+    vi.stubGlobal("fetch", async (u: string) => new Response(JSON.stringify(u.includes("/precio")
+      ? { estado: "OK", efecto_motor: "NINGUNO", version_modelo: "x v1" }
+      : { nivel: "BAJO", efecto_motor: "BLOQUEO", version_modelo: "x v1" }), { status: 200 }));
+    const malformed = await evaluateModels(input);
+    expect(malformed.precio).toMatchObject({ estado: "NO_DISPONIBLE", origen: "NO_EVALUADO", senales: ["RESPUESTA_INVALIDA"], efecto: "REVISION" });
+    expect(malformed.proveedor).toMatchObject({ estado: "NO_DISPONIBLE", senales: ["RESPUESTA_INVALIDA"] });
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 500 }));
+    expect((await evaluateModels(input)).precio.senales).toEqual(["HTTP_500"]);
+    vi.stubEnv("ML_TIMEOUT_MS", "50");
+    vi.stubGlobal("fetch", (_u: string, init?: RequestInit) => new Promise((_, reject) =>
+      init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))));
+    const slow = await evaluateModels(input);
+    expect(slow.precio).toMatchObject({ estado: "NO_DISPONIBLE", senales: ["TIEMPO_AGOTADO"] });
+    expect(slow.proveedor.estado).toBe("NO_DISPONIBLE");
   });
 
   it("36: evidencia insuficiente no se interpreta como NORMAL", async () => {

@@ -1,4 +1,4 @@
-# API de ESCUDO · Fases B y C
+# API de ESCUDO · Fases B, C y D
 
 Rutas App Router con runtime Node.js, en el mismo origen que el frontend. Las fórmulas y reglas están en [MOTOR_PRESUPUESTAL.md](MOTOR_PRESUPUESTAL.md).
 
@@ -359,3 +359,46 @@ El mismo CUFE con otro número → `409 FACTURA_DUPLICADA`, con `details.motivos
 Cada fila de conciliación incluye además `cantidad_facturada`, `cantidad_facturada_validada`, `cantidad_recibida`, `monto_facturado`, `saldo_por_facturar`, `saldo_por_entregar`, `facturas: [{ factura_id, facturado_validado, recibido_valorizado, pagado, disponible_pago }]` y `alertas`.
 
 `POST /api/asignaciones` con 1.000 botellas a 2.000 → `409 RESERVA_RECHAZADA`, con `details.estado: "REVISION"`, `hallazgos: ["SOBRECOSTO_DETECTADO"]` y `modelos.precio: { estado: "ATIPICO", origen: "SIMULADO", precio_referencia: "1400.0000", limite_superior: "1750.0000" }`. Cuando el REVISOR la aprueba con `POST /api/revisiones`, la respuesta es 200 con `estado: "ASIGNADA"`.
+
+## Fase D: sesión, catálogos, equidad y modelos reales
+
+| Método y ruta | Roles | Entrada | `data` |
+|---|---|---|---|
+| GET /api/sesion | Cualquier sesión válida | Ninguna | `{ id, rol, actor_id, actor }` del usuario de la cookie. Sin sesión → 401 `SESION_INVALIDA` |
+| GET /api/catalogos | Todos (ACTOR: si participa) | `emergencia_id` | `{ productos: [{ id, codigo, nombre, descripcion, unspsc, unidad_medida }], municipios: [{ codigo_divipola, nombre, departamento, poblacion, ipm, fuente, anio_referencia, es_demo }] }`. Solo productos activos y municipios con necesidades en la emergencia |
+| GET /api/equidad | COORDINADOR, REVISOR, AUDITOR | `emergencia_id, agrupar? (tamano\|departamento\|municipio; por defecto tamano)` | `{ agrupacion, solicitudes, sinteticas, origen_modelos, grupos: [...], advertencias }` |
+
+Cada elemento de `grupos` tiene:
+
+- `grupo`, `muestra` y `muestra_pequena` (`n < 30`);
+- `decision_inicial` y `decision_final`, como conteos;
+- `bloqueo_presupuestal`, `revision_estadistica`, `aprobacion_humana` y `asignadas`;
+- las tasas `tasa_bloqueo_presupuestal`, `tasa_revision_estadistica` y `tasa_asignacion`, como texto decimal con una cifra;
+- `revisiones_resueltas` y `mediana_minutos_revision`.
+
+Se cuenta una fila por solicitud única. Las advertencias recuerdan que los datos son sintéticos y que una diferencia entre tasas **no** demuestra discriminación.
+
+### Señales de los modelos (`ML_API_URL`)
+
+`evaluar`, `asignaciones` y `proveedores/validar` consultan los modelos de Persona 2 **antes** de abrir la transacción, sin bloqueos de base. Contrato v0.2.0:
+
+- `POST {ML_API_URL}/evaluar/precio` con `{ producto, codigo_producto, unidad_medida, cantidad, precio_unitario, region }`;
+- `GET {ML_API_URL}/evaluar/proveedor/{nit}`.
+
+Las respuestas se validan con zod. Python nunca asigna, cambia presupuesto ni paga: solo devuelve señales.
+
+| Campo en `modelos.precio` / `modelos.proveedor` | Valores |
+|---|---|
+| `origen` | `REAL` (servicio Python), `SIMULADO` (fixture del seed, sin `ML_API_URL`) o `NO_EVALUADO` (falta el servicio, se agotó el tiempo, hubo un error HTTP o la respuesta no es válida) |
+| `estado` | `NORMAL`, `ATIPICO`, `INSUFICIENTE` o `NO_DISPONIBLE`. Nunca es `NORMAL` cuando el modelo falla |
+| `efecto` | `NINGUNO`, `AVISO` o `REVISION`. Los modelos nunca bloquean: `BLOQUEADA` solo proviene de restricciones obligatorias (presupuesto, cupo o validación) |
+| Precio | `precio_referencia`, `limite_superior`, `desviacion_pct`, `precio_comparable`, `unidad_comparacion`, `nivel_referencia`, `observaciones`, `politica`, `advertencias` |
+| Proveedor | `score_anomalia`, `percentil_anomalia`, `senales` (nivel y variables atípicas), `explicacion`, `fecha_evaluacion`, `politica`, `advertencias` |
+
+Respuestas reales del 13/12/2026, con el FastAPI local y la emergencia `DEMO-D9`:
+
+- Agua a 10.000 × 1.500 con DEMO-P-1: `ELEGIBLE`; precio `REAL/NORMAL/NINGUNO`, proveedor `REAL/NORMAL/NINGUNO`.
+- Colchonetas a 520.000: `409 RESERVA_RECHAZADA`, `details.estado: "REVISION"`, precio `REAL/ATIPICO/REVISION`.
+- DEMO-P-15: `409`, `REVISION`, proveedor `REAL/ATIPICO/REVISION`, percentil 0,9967, con señales como «96% de su valor en un solo contrato».
+
+El recorrido completo está en [GUIA_DEMO.md](GUIA_DEMO.md).

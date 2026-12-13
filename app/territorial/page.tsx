@@ -1,58 +1,118 @@
 "use client";
 
-import Grafico, { SECUENCIAL_AZUL } from "@/components/Grafico";
-import { Aviso, Badge, EnConstruccion, Encabezado, Tabla, Tarjeta } from "@/components/ui";
-import { formatoCOP, formatoNum, useApi } from "@/lib/api";
-import type { Municipio } from "@/lib/tipos";
+import { useMemo, useState } from "react";
+import Grafico, { SERIES } from "@/components/Grafico";
+import { Cargando, Estado, Sintetico, TablaApi, entrada } from "@/components/Operacion";
+import { ConSesion, useSesion } from "@/components/Sesion";
+import { Encabezado, Kpi, Tarjeta } from "@/components/ui";
+import { consulta, numero, useConsulta, valor } from "@/lib/escudo";
+
+type Necesidad = { necesidad_id: string; periodo: { inicio: string; fin: string };
+  municipio: { id: string; nombre: string; departamento: string; fuente: string }; rubro: { codigo: string }; producto: { id: string; nombre: string };
+  unidad: string; urgencia: number; cantidad_necesaria: string; cantidad_asignada_vigente: string; cantidad_recibida_validada: string;
+  brecha_asignacion: string; brecha_entrega: string; cobertura: string; cobertura_entrega: string; estado: string; alerta: string | null; fuente: string };
+type Equidad = { agrupacion: string; solicitudes: number; sinteticas: number; origen_modelos: Record<string, number>; advertencias: string[];
+  grupos: { grupo: string; muestra: number; muestra_pequena: boolean; decision_inicial: Record<string, number>; decision_final: Record<string, number>;
+    bloqueo_presupuestal: number; revision_estadistica: number; aprobacion_humana: number; asignadas: number; tasa_bloqueo_presupuestal: string | null;
+    tasa_revision_estadistica: string | null; tasa_asignacion: string | null; revisiones_resueltas: number; mediana_minutos_revision: string | null }[] };
 
 export default function Territorial() {
-  const { datos, error, cargando } = useApi<Municipio[]>("/municipios");
-  const haySinteticos = datos?.some((m) => m.es_sintetico);
+  return (
+    <div className="mx-auto max-w-[1500px]">
+      <Encabezado titulo="Impacto territorial y equidad" subtitulo="Cobertura de necesidades por municipio, producto y periodo; equidad por solicitud única" />
+      <ConSesion>{({ emergencia }) => <Panel emergencia={emergencia.id} />}</ConSesion>
+    </div>
+  );
+}
+
+function Panel({ emergencia }: { emergencia: string }) {
+  const { puede } = useSesion();
+  const n = useConsulta<Necesidad[]>(consulta("/necesidades", { emergencia_id: emergencia, limite: 500 }));
+  const [producto, setProducto] = useState("");
+  const [estado, setEstado] = useState("");
+  const [agrupar, setAgrupar] = useState("tamano");
+  const eq = useConsulta<Equidad>(puede("COORDINADOR", "REVISOR", "AUDITOR") ? consulta("/equidad", { emergencia_id: emergencia, agrupar }) : null);
+  const todas = useMemo(() => n.datos ?? [], [n.datos]);
+  const productos = useMemo(() => [...new Map(todas.map(x => [x.producto.id, `${x.producto.nombre} (${x.unidad})`])).entries()], [todas]);
+  const filtradas = todas.filter(x => (!producto || x.producto.id === producto) && (!estado || x.estado === estado));
+  const sinteticas = todas.some(x => /DEMO/i.test(x.municipio.fuente) || /DEMO|sint/i.test(x.fuente));
+  // Las cantidades solo se suman dentro de un mismo producto (misma unidad): nunca botellas con colchonetas.
+  const elegido = productos.find(([id]) => id === producto);
 
   return (
     <>
-      <Encabezado titulo="Impacto Territorial y Equidad"
-        subtitulo="Necesidades, vulnerabilidad, recursos y brechas por municipio" />
-      {haySinteticos && <div className="mb-4"><Badge tipo="sintetico">Contiene municipios con DATOS SINTÉTICOS</Badge></div>}
-      <Aviso error={error} cargando={cargando} />
-      {datos && datos.length > 0 && (
-        <>
-          <Tarjeta titulo="Personas afectadas por municipio (color: índice de vulnerabilidad)">
-            <Grafico
-              data={[{
-                type: "bar",
-                x: datos.map((m) => m.nombre),
-                y: datos.map((m) => m.personas_afectadas ?? 0),
-                marker: {
-                  color: datos.map((m) => m.indice_vulnerabilidad ?? 0),
-                  colorscale: SECUENCIAL_AZUL, cmin: 0, cmax: 1,
-                  colorbar: { title: { text: "Vulnerabilidad" }, thickness: 12 },
-                  line: { color: "#ffffff", width: 2 },
-                },
-                customdata: datos.map((m) => [m.departamento, m.indice_vulnerabilidad ?? 0]),
-                hovertemplate: "%{x} (%{customdata[0]})<br>Afectados: %{y:,}<br>Vulnerabilidad: %{customdata[1]:.2f}<extra></extra>",
-              }]}
-            />
-          </Tarjeta>
-          <Tarjeta titulo="Detalle">
-            <Tabla<Municipio> filas={datos} columnas={[
-              { clave: "cod_dane", titulo: "DANE" },
-              { clave: "nombre", titulo: "Municipio" },
-              { clave: "departamento", titulo: "Departamento" },
-              { clave: "personas_afectadas", titulo: "Afectados", formato: (v) => formatoNum(v as number) },
-              { clave: "indice_vulnerabilidad", titulo: "Vulnerabilidad", formato: (v) => formatoNum(v as number) },
-              { clave: "asignado", titulo: "Asignado", formato: (v) => formatoCOP(v as number) },
-              { clave: "es_sintetico", titulo: "Fuente", formato: (v, f) => v ? <Badge tipo="sintetico" /> : f.fuente },
-            ]} />
-          </Tarjeta>
-        </>
+      {sinteticas && <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-texto-2"><Sintetico />
+        Necesidades y municipios del escenario demo (D0001…): <b>no son datos oficiales del DANE</b>.</p>}
+      <Cargando cargando={n.cargando} error={n.error} />
+      <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi etiqueta="Necesidades en vista" valor={filtradas.length} />
+        <Kpi etiqueta="Sin cobertura" valor={filtradas.filter(x => x.estado === "SIN_COBERTURA").length} />
+        <Kpi etiqueta="Brechas urgentes" valor={filtradas.filter(x => x.alerta === "BRECHA_URGENTE").length} />
+        <Kpi etiqueta="Sobrecobertura (revisión)" valor={filtradas.filter(x => x.estado === "SOBRECOBERTURA").length} />
+      </section>
+
+      <Tarjeta>
+        <div className="grid gap-4 md:grid-cols-3">
+          <label className="text-sm font-medium">Producto (una sola unidad de medida)
+            <select value={producto} onChange={e => setProducto(e.target.value)} className={entrada}>
+              <option value="">Todos (sin sumar cantidades)</option>{productos.map(([id, t]) => <option key={id} value={id}>{t}</option>)}
+            </select></label>
+          <label className="text-sm font-medium">Estado de cobertura
+            <select value={estado} onChange={e => setEstado(e.target.value)} className={entrada}>
+              <option value="">Todos</option>{["SIN_COBERTURA", "PARCIAL", "CUBIERTA", "SOBRECOBERTURA"].map(s => <option key={s}>{s}</option>)}
+            </select></label>
+        </div>
+      </Tarjeta>
+
+      {elegido && filtradas.length > 0 && (
+        <Tarjeta titulo={`Necesidad, asignación y entrega · ${elegido[1]}`}>
+          <Grafico data={[
+            { type: "bar", name: "Necesaria", x: filtradas.map(x => `${x.municipio.nombre} ${x.periodo.inicio}`), y: filtradas.map(x => valor(x.cantidad_necesaria)), marker: { color: "#94a3b8" } },
+            { type: "bar", name: "Asignada vigente", x: filtradas.map(x => `${x.municipio.nombre} ${x.periodo.inicio}`), y: filtradas.map(x => valor(x.cantidad_asignada_vigente)), marker: { color: SERIES[0] } },
+            { type: "bar", name: "Recibida validada", x: filtradas.map(x => `${x.municipio.nombre} ${x.periodo.inicio}`), y: filtradas.map(x => valor(x.cantidad_recibida_validada)), marker: { color: SERIES[1] } },
+          ]} layout={{ barmode: "group", yaxis: { title: { text: elegido[1] } } }} />
+        </Tarjeta>
       )}
-      <EnConstruccion responsable="Persona 3" pendientes={[
-        "Cargar base municipal DANE real (scripts/cargar_dane.py)",
-        "Índice de prioridad y brechas (asignado vs. recibido)",
-        "Mapa por municipio (lat/lon)",
-        "Indicadores de equidad",
-      ]} />
+
+      <Tarjeta titulo="Cobertura por necesidad">
+        <TablaApi filas={filtradas} clave={x => x.necesidad_id} columnas={[
+          { titulo: "Municipio", celda: x => <>{x.municipio.nombre}<br /><span className="text-xs text-texto-3">{x.municipio.id} · {x.municipio.departamento}</span></> },
+          { titulo: "Producto", celda: x => <>{x.producto.nombre}<br /><span className="text-xs text-texto-3">{x.rubro.codigo} · {x.unidad}</span></> },
+          { titulo: "Periodo", celda: x => <span className="text-xs">{x.periodo.inicio} – {x.periodo.fin}</span> },
+          { titulo: "Urgencia", celda: x => x.urgencia, derecha: true },
+          { titulo: "Necesaria", celda: x => numero(x.cantidad_necesaria), derecha: true },
+          { titulo: "Asignada", celda: x => numero(x.cantidad_asignada_vigente), derecha: true },
+          { titulo: "Recibida", celda: x => numero(x.cantidad_recibida_validada), derecha: true },
+          { titulo: "Brecha asignación", celda: x => numero(x.brecha_asignacion), derecha: true },
+          { titulo: "Brecha entrega", celda: x => numero(x.brecha_entrega), derecha: true },
+          { titulo: "Cobertura", celda: x => `${x.cobertura} %`, derecha: true },
+          { titulo: "Estado", celda: x => <><Estado valor={x.estado} />{x.alerta && <div className="text-xs text-amber-900">{x.alerta}</div>}</> },
+        ]} />
+      </Tarjeta>
+
+      {eq.datos && (
+        <Tarjeta titulo="Equidad del control (una fila por solicitud única)">
+          <div className="mb-3 flex flex-wrap items-end gap-3">
+            <label className="text-sm font-medium">Agrupar por
+              <select value={agrupar} onChange={e => setAgrupar(e.target.value)} className={entrada}>
+                <option value="tamano">Tamaño del proveedor</option><option value="departamento">Departamento del proveedor</option><option value="municipio">Municipio de la solicitud</option>
+              </select></label>
+            <p className="text-sm text-texto-2">Muestra: <b>{eq.datos.solicitudes}</b> solicitudes ({eq.datos.sinteticas} sintéticas) · origen de modelos: {Object.entries(eq.datos.origen_modelos).map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
+          </div>
+          <TablaApi filas={eq.datos.grupos} clave={g => g.grupo} columnas={[
+            { titulo: "Grupo", celda: g => <>{g.grupo}{g.muestra_pequena && <div className="text-xs text-amber-900">muestra pequeña</div>}</> },
+            { titulo: "Solicitudes", celda: g => g.muestra, derecha: true },
+            { titulo: "Bloqueo presupuestal", celda: g => `${g.bloqueo_presupuestal} (${g.tasa_bloqueo_presupuestal ?? "—"} %)`, derecha: true },
+            { titulo: "Revisión estadística", celda: g => `${g.revision_estadistica} (${g.tasa_revision_estadistica ?? "—"} %)`, derecha: true },
+            { titulo: "Aprobación humana", celda: g => g.aprobacion_humana, derecha: true },
+            { titulo: "Asignadas", celda: g => `${g.asignadas} (${g.tasa_asignacion ?? "—"} %)`, derecha: true },
+            { titulo: "Mediana revisión (min)", celda: g => g.mediana_minutos_revision ?? "—", derecha: true },
+            { titulo: "Decisión inicial → final", celda: g => <span className="text-xs">{JSON.stringify(g.decision_inicial)} → {JSON.stringify(g.decision_final)}</span> },
+          ]} />
+          <ul className="mt-3 list-disc pl-5 text-xs text-texto-2">{eq.datos.advertencias.map(a => <li key={a}>{a}</li>)}</ul>
+        </Tarjeta>
+      )}
+      {eq.error && <Cargando cargando={false} error={eq.error} />}
     </>
   );
 }

@@ -1,0 +1,70 @@
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
+import type { Pool, PoolClient } from "pg";
+import { demoId as id, emergencyId as e } from "../database/demo-ids";
+import { type Context } from "../src/server/services/base";
+import { reserve } from "../src/server/services/asignaciones";
+import { getCatalogs, getEquity, whoAmI } from "../src/server/services/catalogos";
+import { reviewAlert, listAlerts } from "../src/server/services/revisiones";
+import { snapshot } from "../src/server/services/presupuesto";
+import { testPool, context, next, cmd, order, url } from "./budget-fixtures";
+
+vi.mock("server-only", () => ({}));
+
+// Fase D: lecturas para la interfaz y equidad por solicitud única. Rollback por caso.
+describe.skipIf(!url)("Fase D: sesión, catálogos y equidad", () => {
+  let pool: Pool, db: PoolClient, c: Context, actor: Context, reviewer: Context, auditor: Context;
+  beforeAll(() => { pool = testPool(); });
+  beforeEach(async () => {
+    vi.stubEnv("DEMO_MODE", "true");
+    db = await pool.connect();
+    await db.query("BEGIN");
+    c = await context(db); actor = await context(db, 0); reviewer = await context(db, 6); auditor = await context(db, 7);
+  });
+  afterEach(async () => { try { await db.query("ROLLBACK"); } finally { db.release(); vi.unstubAllEnvs(); } });
+  afterAll(async () => { await pool?.end(); });
+
+  it("sesión: devuelve el usuario firmado con su rol y actor", async () => {
+    expect(await whoAmI(actor)).toMatchObject({ id: id("usuario", 0), rol: "ACTOR", actor_id: id("actor") });
+    expect(await whoAmI(auditor)).toMatchObject({ rol: "AUDITOR", actor_id: null });
+  });
+
+  it("catálogos: productos activos y solo municipios con necesidades de la emergencia", async () => {
+    const r = await getCatalogs(actor, { emergencia_id: e });
+    expect(r.productos).toHaveLength(10);
+    expect(r.productos[0]).toMatchObject({ codigo: "DEMO-PROD-1", unidad_medida: "botella" });
+    expect(r.municipios.map(m => m.codigo_divipola)).toEqual(["D0001", "D0002", "D0003", "D0004", "D0005", "D0006", "D0007", "D0008"]);
+  });
+
+  it("23: equidad cuenta cada solicitud una vez aunque tenga varios eventos, alertas y revisiones", async () => {
+    const before = await getEquity(auditor, { emergencia_id: e, agrupar: "tamano" });
+    const total = Number((await db.query("SELECT count(*) FROM escudo.solicitudes WHERE emergencia_id=$1", [e])).rows[0].count);
+    expect(before.solicitudes).toBe(total);
+    expect(before.grupos.reduce((n, g) => n + g.muestra, 0)).toBe(total);
+    // Una solicitud con dos hallazgos (precio y proveedor atípicos): dos alertas, varios eventos, una aprobación.
+    const r = await reserve(next(actor), order({ proveedor_id: id("proveedor", 14), cantidad: "1000", precio_unitario: "2000" }));
+    expect(r).toMatchObject({ estado: "REVISION" });
+    const alerts = await listAlerts(reviewer, { emergencia_id: e, solicitud_id: r.solicitud_id as string, limite: 10, desplazamiento: 0 });
+    expect(alerts.length).toBe(2);
+    for (const a of alerts) await reviewAlert(next(reviewer), { ...cmd(), alerta_id: a.id, decision: "APROBAR", justificacion: "Revisado" });
+    const after = await getEquity(auditor, { emergencia_id: e, agrupar: "tamano" });
+    expect(after.solicitudes).toBe(total + 1);
+    const g = (x: typeof after) => x.grupos.find(y => y.grupo === "MEDIANA")!;
+    expect(g(after).muestra - g(before).muestra).toBe(1);
+    expect(g(after).revision_estadistica - g(before).revision_estadistica).toBe(1);
+    expect(g(after).aprobacion_humana - g(before).aprobacion_humana).toBe(1);
+    expect(g(after).asignadas - g(before).asignadas).toBe(1);
+    expect(after.advertencias.join(" ")).toMatch(/no demuestra discriminación/);
+  });
+
+  it("equidad: bloqueo presupuestal separado de la revisión estadística, y los actores no acceden", async () => {
+    const before = await getEquity(c, { emergencia_id: e, agrupar: "departamento" });
+    const blocked = await reserve(next(actor), order({ cantidad: "100000", precio_unitario: "1500" }));
+    expect(blocked).toMatchObject({ estado: "BLOQUEADA" });
+    const after = await getEquity(c, { emergencia_id: e, agrupar: "departamento" });
+    const sum = (x: typeof after, k: "bloqueo_presupuestal" | "revision_estadistica") => x.grupos.reduce((n, gr) => n + gr[k], 0);
+    expect(sum(after, "bloqueo_presupuestal") - sum(before, "bloqueo_presupuestal")).toBe(1);
+    expect(sum(after, "revision_estadistica")).toBe(sum(before, "revision_estadistica"));
+    expect((await snapshot(db, e)).presupuesto.asignado_acumulado).toBe("720000000.00");
+    await expect(getEquity(actor, { emergencia_id: e, agrupar: "tamano" })).rejects.toMatchObject({ code: "ACCESO_DENEGADO" });
+  });
+});

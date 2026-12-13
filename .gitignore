@@ -29,7 +29,9 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
-modelos_entrenados/*.joblib
+# Modelos: se versionan en Hugging Face Hub, no en git
+modelos_entrenados/*
+!modelos_entrenados/.gitkeep
 
 # --- Editor / SO ---
 .vscode/

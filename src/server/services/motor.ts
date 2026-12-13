@@ -9,12 +9,12 @@ type Request = { producto_id: string; proveedor_id: string; municipio_id: string
 
 // Lectura previa (sin transacción ni bloqueos) de los datos que necesitan los modelos.
 export async function prepareModels(db: Runner, p: Request): Promise<Models> {
-  const { rows: [r] } = await db.query(`SELECT p.nombre,p.unidad_medida,v.nit,v.es_demo,
+  const { rows: [r] } = await db.query(`SELECT p.codigo,p.nombre,p.unidad_medida,v.nit,v.es_demo,
     pe.evidencia_validacion->>'perfil' AS perfil
     FROM escudo.productos p, escudo.proveedores v
     LEFT JOIN escudo.proveedor_emergencia pe ON pe.proveedor_id=v.id AND pe.emergencia_id=$3
     WHERE p.id=$1 AND v.id=$2`, [p.producto_id, p.proveedor_id, p.emergencia_id]);
-  return evaluateModels({ producto_id: p.producto_id, producto: String(r?.nombre ?? ""), unidad: String(r?.unidad_medida ?? ""),
+  return evaluateModels({ producto_id: p.producto_id, codigo_producto: String(r?.codigo ?? ""), producto: String(r?.nombre ?? ""), unidad: String(r?.unidad_medida ?? ""),
     municipio_id: p.municipio_id, cantidad: p.cantidad, precio_unitario: p.precio_unitario, proveedor_id: p.proveedor_id,
     nit: String(r?.nit ?? ""), perfil: (r?.perfil as string | null) ?? null, demo: Boolean(r?.es_demo) });
 }

@@ -67,7 +67,7 @@ export const supplierReview = command.extend({
 export async function prepareSupplier(run: { query: (s: string, v: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> },
   p: z.infer<typeof supplierReview>) {
   const { rows: [v] } = await run.query("SELECT nit,es_demo FROM escudo.proveedores WHERE id=$1", [p.proveedor_id]);
-  return evaluateModels({ producto_id: "", producto: "", unidad: "", municipio_id: "", cantidad: "0",
+  return evaluateModels({ producto_id: "", codigo_producto: "", producto: "", unidad: "", municipio_id: "", cantidad: "0",
     precio_unitario: "0", proveedor_id: p.proveedor_id, nit: String(v?.nit ?? ""), perfil: null, demo: false });
 }
 export async function validateSupplier(ctx: Context, p: z.infer<typeof supplierReview>, models?: Models) {

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import LaboratorioProveedores from "@/components/LaboratorioProveedores";
+import LaboratorioSobrecostos from "@/components/LaboratorioSobrecostos";
 import { EnConstruccion, Encabezado, Tarjeta } from "@/components/ui";
 
 const PESTANAS: Record<string, React.ReactNode> = {
@@ -13,18 +15,15 @@ const PESTANAS: Record<string, React.ReactNode> = {
     </ul>
   ),
   EDA: <p>Análisis exploratorio de precios históricos (ClickHouse).</p>,
-  "M1 · Sobrecostos": (
-    <p>Línea base <b>IQR</b> sobre precios homologados y ajustados por IPC. Límite superior = Q3 + 1,5 × IQR.
-      Extensión: Gradient Boosting con pérdida cuantílica (0,05 / 0,50 / 0,95).</p>
-  ),
-  "M2 · Anomalías proveedores": <p>Pendiente de definición.</p>,
+  "M1 · Sobrecostos": <LaboratorioSobrecostos />,
+  "M2 · Anomalías proveedores": <LaboratorioProveedores />,
   "M3 · Prioridad territorial": <p>Pendiente de definición.</p>,
   "M4 · Equidad": <p>Pendiente de definición.</p>,
   Limitaciones: <p>Pendiente.</p>,
 };
 
 export default function Laboratorio() {
-  const [activa, setActiva] = useState("Fuentes");
+  const [activa, setActiva] = useState("M1 · Sobrecostos");
   return (
     <>
       <Encabezado titulo="Laboratorio de Inteligencia" subtitulo="Metodología, modelos, métricas y limitaciones" />
@@ -37,7 +36,9 @@ export default function Laboratorio() {
           </button>
         ))}
       </div>
-      <Tarjeta><div className="text-sm text-texto">{PESTANAS[activa]}</div></Tarjeta>
+      {activa === "M1 · Sobrecostos" || activa === "M2 · Anomalías proveedores"
+        ? PESTANAS[activa]
+        : <Tarjeta><div className="text-sm text-texto">{PESTANAS[activa]}</div></Tarjeta>}
       <EnConstruccion responsable="Persona 2" pendientes={[
         "EDA y entrenamiento en notebooks/ (requirements-dev.txt)",
         "Guardar modelos en modelos_entrenados/ (joblib) y resultados en escudo.resultados_modelos",

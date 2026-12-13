@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { demoId } from "../../../database/demo-ids";
 
 /*
@@ -16,14 +17,18 @@ export type PriceSignal = {
   precio_referencia: string | null; limite_superior: string | null; desviacion_pct: string | null;
   observaciones: number | null; modelo: string; version: string | null; fecha_corte: string | null;
   origen: Origin; senales: string[]; efecto: Effect; explicacion: string;
+  // Solo con origen REAL: valores por unidad de comparación del modelo (p. ej. litro), en pesos constantes.
+  precio_comparable: string | null; unidad_comparacion: string | null; nivel_referencia: string | null;
+  politica: string | null; advertencias: string[];
 };
 export type SupplierSignal = {
   proveedor_id: string; nit: string; estado: "NORMAL" | "ATIPICO" | "INSUFICIENTE" | "NO_DISPONIBLE";
   score_anomalia: string | null; percentil_anomalia: string | null; senales: string[]; modelo: string;
   version: string | null; fecha_evaluacion: string | null; origen: Origin; efecto: Effect; explicacion: string;
+  politica: string | null; advertencias: string[];
 };
 export type ModelInput = {
-  producto_id: string; producto: string; unidad: string; municipio_id: string; cantidad: string;
+  producto_id: string; codigo_producto: string; producto: string; unidad: string; municipio_id: string; cantidad: string;
   precio_unitario: string; proveedor_id: string; nit: string; perfil: string | null; demo: boolean;
 };
 export type Models = { precio: PriceSignal; proveedor: SupplierSignal; huella: string; evaluado_en: string };
@@ -52,10 +57,12 @@ function unavailable(input: ModelInput, why: string) {
     precio: { estado: "NO_DISPONIBLE", producto_id: input.producto_id, precio_ofertado: input.precio_unitario,
       precio_referencia: null, limite_superior: null, desviacion_pct: null, observaciones: null, modelo: priceModel,
       version: null, fecha_corte: null, origen: "NO_EVALUADO", senales: [why], efecto: "REVISION",
-      explicacion: "Modelo de precios no disponible: requiere revisión humana." } as PriceSignal,
+      explicacion: "Modelo de precios no disponible: requiere revisión humana.", precio_comparable: null,
+      unidad_comparacion: null, nivel_referencia: null, politica: null, advertencias: [] } as PriceSignal,
     proveedor: { proveedor_id: input.proveedor_id, nit: input.nit, estado: "NO_DISPONIBLE", score_anomalia: null,
       percentil_anomalia: null, senales: [why], modelo: supplierModel, version: null, fecha_evaluacion: null,
-      origen: "NO_EVALUADO", efecto: "REVISION", explicacion: "Modelo de proveedores no disponible." } as SupplierSignal,
+      origen: "NO_EVALUADO", efecto: "REVISION", explicacion: "Modelo de proveedores no disponible.", politica: null,
+      advertencias: [] } as SupplierSignal,
   };
 }
 
@@ -76,7 +83,8 @@ function simulated(input: ModelInput): { precio: PriceSignal; proveedor: Supplie
       fecha_corte: "2026-06-01", origen: "SIMULADO",
       senales: insufficient ? ["EVIDENCIA_INSUFICIENTE"] : atypical ? (offered >= base * BigInt(3) ? ["CRITICO"] : ["RIESGO_ALTO"]) : [],
       efecto: insufficient || atypical ? "REVISION" : "NINGUNO",
-      explicacion: "Fixture sintético etiquetado: no proviene del modelo entrenado.",
+      explicacion: "Fixture sintético etiquetado: no proviene del modelo entrenado.", precio_comparable: null,
+      unidad_comparacion: null, nivel_referencia: null, politica: null, advertencias: [],
     };
   }
   const profile = input.perfil;
@@ -91,6 +99,7 @@ function simulated(input: ModelInput): { precio: PriceSignal; proveedor: Supplie
     fecha_evaluacion: "2026-06-01", origen: "SIMULADO",
     efecto: level === "ALTO" ? "REVISION" : level === "BAJO" ? "NINGUNO" : "AVISO",
     explicacion: "Fixture sintético según el perfil demo del proveedor; no proviene del modelo entrenado.",
+    politica: null, advertencias: [],
   } : fallback.proveedor;
   return { precio, proveedor };
 }
@@ -100,38 +109,70 @@ const priceStates: Record<string, PriceSignal["estado"]> = { NORMAL: "NORMAL", A
   RIESGO_ALTO: "ATIPICO", CRITICO: "ATIPICO", EVIDENCIA_INSUFICIENTE: "INSUFICIENTE" };
 const supplierStates: Record<string, SupplierSignal["estado"]> = { BAJO: "NORMAL", MEDIO: "ATIPICO", ALTO: "ATIPICO",
   HISTORIAL_INSUFICIENTE: "INSUFICIENTE" };
-const effects = new Set(["NINGUNO", "AVISO", "REVISION"]);
-const text = (v: unknown) => v === null || v === undefined || !Number.isFinite(Number(v)) ? null : String(v);
-const split = (v: unknown) => typeof v === "string" ? v.split(" v")[1] ?? v : null;
+// Esquemas de las respuestas reales de evaluar_precio y evaluar_proveedor (v0.2.0). Campos extra se ignoran.
+const num = z.number().finite().nullable().optional();
+const effect = z.enum(["NINGUNO", "AVISO", "REVISION"]);
+const priceResponse = z.object({
+  estado: z.enum(["NORMAL", "ATENCION", "RIESGO_ALTO", "CRITICO", "EVIDENCIA_INSUFICIENTE"]),
+  efecto_motor: effect, version_modelo: z.string().min(1), explicacion: z.string().default(""),
+  precio_ofertado: num, precio_referencia: num, intervalo_esperado: z.tuple([z.number(), z.number()]).nullable().optional(),
+  diferencia_pct: num, n_observaciones: z.number().int().nonnegative().nullable().optional(),
+  nivel_referencia: z.string().nullable().optional(), unidad_comparacion: z.string().nullable().optional(),
+  politica: z.string().nullable().optional(), limitaciones: z.array(z.string()).default([]),
+});
+const supplierResponse = z.object({
+  nivel: z.enum(["BAJO", "MEDIO", "ALTO", "HISTORIAL_INSUFICIENTE"]), efecto_motor: effect,
+  version_modelo: z.string().min(1), explicacion: z.string().default(""), anomaly_score: num, percentil: num,
+  fecha_corte: z.string().nullable().optional(), politica: z.string().nullable().optional(),
+  advertencias: z.array(z.string()).default([]),
+  variables_atipicas: z.array(z.object({ texto: z.string() }).loose()).default([]),
+});
+// Las cifras analíticas viajan como números JSON; aquí se guardan como texto y nunca se usan para saldos.
+const text = (v: number | null | undefined) => v === null || v === undefined ? null : String(v);
+const version = (v: string) => v.split(" v")[1] ?? v;
+
+async function call(url: string, init: RequestInit) {
+  const headers = new Headers(init.headers);
+  // Despliegues protegidos de Vercel: llamada servidor a servidor con el secreto de automatización.
+  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (bypass) headers.set("x-vercel-protection-bypass", bypass);
+  const r = await fetch(url, { ...init, headers, cache: "no-store",
+    signal: AbortSignal.timeout(Number(process.env.ML_TIMEOUT_MS ?? 4000)) });
+  if (!r.ok) throw Error(`HTTP_${r.status}`);
+  return r.json() as Promise<unknown>;
+}
+const reason = (e: unknown) => e instanceof z.ZodError ? "RESPUESTA_INVALIDA"
+  : e instanceof Error && e.name === "TimeoutError" ? "TIEMPO_AGOTADO"
+  : e instanceof Error && (e.message.startsWith("HTTP_") || e.message === "SIN_PRODUCTO") ? e.message
+  : "SERVICIO_NO_DISPONIBLE";
 
 async function real(base: string, input: ModelInput) {
-  const signal = AbortSignal.timeout(Number(process.env.ML_TIMEOUT_MS ?? 4000));
   // Sin producto (validación de proveedores) solo se consulta el modelo de proveedores.
-  const [p, s] = await Promise.all([
-    !input.producto ? Promise.resolve(new Response(null, { status: 204 })) : fetch(`${base}/evaluar/precio`, { method: "POST", signal, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ producto: `${input.producto} (${input.unidad})`, cantidad: Number(input.cantidad),
-        region: /^\d{5}$/.test(input.municipio_id) ? input.municipio_id : null,
-        precio_unitario: Number(input.precio_unitario), unidad_medida: input.unidad }) }),
-    fetch(`${base}/evaluar/proveedor/${encodeURIComponent(input.nit)}`, { signal }),
+  const [p, s] = await Promise.allSettled([
+    input.producto ? call(`${base}/evaluar/precio`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ producto: input.producto, codigo_producto: input.codigo_producto || null,
+        unidad_medida: input.unidad || "Unidad", cantidad: Number(input.cantidad),
+        precio_unitario: Number(input.precio_unitario), region: input.municipio_id || null }) })
+      .then(j => priceResponse.parse(j)) : Promise.reject(Error("SIN_PRODUCTO")),
+    call(`${base}/evaluar/proveedor/${encodeURIComponent(input.nit)}`, { method: "GET" }).then(j => supplierResponse.parse(j)),
   ]);
-  const fallback = unavailable(input, "RESPUESTA_INVALIDA");
-  const pj = p.ok && p.status !== 204 ? await p.json() as Record<string, unknown> : null;
-  const sj = s.ok ? await s.json() as Record<string, unknown> : null;
-  const priceState = pj && priceStates[String(pj.estado)];
-  const supplierState = sj && supplierStates[String(sj.nivel)];
-  const precio: PriceSignal = pj && priceState && effects.has(String(pj.efecto_motor)) ? {
-    estado: priceState, producto_id: input.producto_id, precio_ofertado: input.precio_unitario,
-    precio_referencia: text(pj.precio_referencia), limite_superior: text((pj.intervalo_esperado as unknown[] | undefined)?.[1]),
-    desviacion_pct: text(pj.diferencia_pct), observaciones: Number.isInteger(pj.n_observaciones) ? pj.n_observaciones as number : null,
-    modelo: priceModel, version: split(pj.version_modelo), fecha_corte: typeof pj.fecha === "string" ? pj.fecha : null,
-    origen: "REAL", senales: [String(pj.estado)], efecto: pj.efecto_motor as Effect, explicacion: String(pj.explicacion ?? ""),
-  } : fallback.precio;
-  const proveedor: SupplierSignal = sj && supplierState && effects.has(String(sj.efecto_motor)) ? {
-    proveedor_id: input.proveedor_id, nit: input.nit, estado: supplierState, score_anomalia: text(sj.anomaly_score),
-    percentil_anomalia: text(sj.percentil), senales: [String(sj.nivel)], modelo: supplierModel,
-    version: split(sj.version_modelo), fecha_evaluacion: typeof sj.fecha_corte === "string" ? sj.fecha_corte : null,
-    origen: "REAL", efecto: sj.efecto_motor as Effect, explicacion: String(sj.explicacion ?? ""),
-  } : fallback.proveedor;
+  const precio: PriceSignal = p.status === "fulfilled" ? {
+    estado: priceStates[p.value.estado], producto_id: input.producto_id, precio_ofertado: input.precio_unitario,
+    precio_referencia: text(p.value.precio_referencia), limite_superior: text(p.value.intervalo_esperado?.[1]),
+    desviacion_pct: text(p.value.diferencia_pct), observaciones: p.value.n_observaciones ?? null, modelo: priceModel,
+    version: version(p.value.version_modelo), fecha_corte: null, origen: "REAL", senales: [p.value.estado],
+    efecto: p.value.efecto_motor, explicacion: p.value.explicacion, precio_comparable: text(p.value.precio_ofertado),
+    unidad_comparacion: p.value.unidad_comparacion ?? null, nivel_referencia: p.value.nivel_referencia ?? null,
+    politica: p.value.politica ?? null, advertencias: p.value.limitaciones,
+  } : unavailable(input, reason(p.reason)).precio;
+  const proveedor: SupplierSignal = s.status === "fulfilled" ? {
+    proveedor_id: input.proveedor_id, nit: input.nit, estado: supplierStates[s.value.nivel],
+    score_anomalia: text(s.value.anomaly_score), percentil_anomalia: text(s.value.percentil),
+    senales: [s.value.nivel, ...s.value.variables_atipicas.map(v => v.texto)], modelo: supplierModel,
+    version: version(s.value.version_modelo), fecha_evaluacion: s.value.fecha_corte ?? null, origen: "REAL",
+    efecto: s.value.efecto_motor, explicacion: s.value.explicacion, politica: s.value.politica ?? null,
+    advertencias: s.value.advertencias,
+  } : unavailable(input, reason(s.reason)).proveedor;
   return { precio, proveedor };
 }
 

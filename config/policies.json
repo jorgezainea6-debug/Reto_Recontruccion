@@ -1,0 +1,37 @@
+{
+  "version": "2026-12-12",
+  "_nota": "Criterios ANALÍTICOS configurables, no límites legales. Los modelos nunca devuelven 'bloqueado': emiten señales que el motor traduce a aviso o revisión humana. Solo las reglas obligatorias (presupuesto, tope, documentos, duplicado) bloquean.",
+  "precio": {
+    "min_observaciones": 30,
+    "_min_observaciones": "Menos compras comparables que esto en todos los niveles (municipio, departamento, nacional) => EVIDENCIA_INSUFICIENTE y revisión humana.",
+    "atencion_diferencia_pct": null,
+    "_atencion_diferencia_pct": "Opcional: ATENCION si el precio supera la mediana en este porcentaje. Desactivado (null): la dispersión de precios dentro de cada grupo comparable es alta (marca, calidad, volumen, lugar) y la regla marcaba el 41–55 % de compras normales, también con ventanas de 2–3 años (ver docs/modelo1_sobrecostos.md).",
+    "atencion_usa_gradient_boosting": true,
+    "_atencion_usa_gradient_boosting": "ATENCION si el precio supera el P95 estimado por el Gradient Boosting cuantílico (considera fecha, cantidad y región). Mejor discriminación en la validación sintética.",
+    "riesgo_alto": "precio > Q3 + 1,5 x IQR",
+    "critico_veces_mediana": 3.0,
+    "_critico_veces_mediana": "CRITICO si además de superar el límite IQR el precio es al menos esta cantidad de veces la mediana."
+  },
+  "proveedor": {
+    "min_contratos": 3,
+    "_min_contratos": "Con menos contratos observados antes de la fecha de corte => HISTORIAL_INSUFICIENTE (sin score inventado).",
+    "percentil_medio": 0.8,
+    "percentil_alto": 0.95,
+    "variables_explicacion": 3
+  },
+  "motor": {
+    "precio": {
+      "NORMAL": "NINGUNO",
+      "ATENCION": "AVISO",
+      "RIESGO_ALTO": "REVISION",
+      "CRITICO": "REVISION",
+      "EVIDENCIA_INSUFICIENTE": "REVISION"
+    },
+    "proveedor": {
+      "BAJO": "NINGUNO",
+      "MEDIO": "AVISO",
+      "ALTO": "REVISION",
+      "HISTORIAL_INSUFICIENTE": "AVISO"
+    }
+  }
+}

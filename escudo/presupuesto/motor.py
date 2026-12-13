@@ -60,6 +60,25 @@ def validar_porcentajes(porcentajes: list[Decimal]) -> None:
 # ---------------------------------------------------------------------------
 # Evaluación de una asignación
 # ---------------------------------------------------------------------------
+EFECTOS_MODELO = ("NINGUNO", "AVISO", "REVISION")   # un modelo NUNCA puede bloquear
+_ORIGEN = {"precio": "Precio (Modelo 1)", "proveedor": "Proveedor (Modelo 2)"}
+
+
+@dataclass(frozen=True)
+class SenalModelo:
+    """Señal de un modelo de ML ya traducida con config/policies.json."""
+
+    origen: str          # 'precio' | 'proveedor'
+    estado: str          # p. ej. 'RIESGO_ALTO', 'EVIDENCIA_INSUFICIENTE', 'ALTO', 'HISTORIAL_INSUFICIENTE'
+    efecto: str          # NINGUNO | AVISO | REVISION
+    explicacion: str
+    version_modelo: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.efecto not in EFECTOS_MODELO:
+            raise ValueError(f"Efecto inválido '{self.efecto}': los modelos solo pueden pedir {EFECTOS_MODELO}")
+
+
 @dataclass
 class ContextoAsignacion:
     """Fotografía de saldos (leídos de PostgreSQL) y señales (modelos)."""
@@ -74,9 +93,10 @@ class ContextoAsignacion:
     # Señales de revisión
     documentos_validos: bool = True
     verificacion_proveedor_oficial: bool = False
-    alerta_sobrecosto: bool = False
+    alerta_sobrecosto: bool = False          # señal manual (sin modelo)
+    senales: list[SenalModelo] = field(default_factory=list)   # Modelos 1 y 2 (evaluar_precio / evaluar_proveedor)
     score_anomalia_proveedor: float | None = None
-    umbral_anomalia: float = 0.7
+    umbral_anomalia: float = 0.95   # score = percentil (ver metadata del modelo anomalias-proveedores)
     indice_prioridad_municipio: float | None = None
     umbral_prioridad_baja: float = 0.2
 
@@ -86,6 +106,7 @@ class ResultadoEvaluacion:
     decision: Decision
     bloqueos: list[str] = field(default_factory=list)
     alertas: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)   # informativos: NO afectan la decisión
 
     @property
     def motivos(self) -> list[str]:
@@ -96,6 +117,7 @@ def evaluar_asignacion(ctx: ContextoAsignacion) -> ResultadoEvaluacion:
     v = Decimal(ctx.valor_total)
     bloqueos: list[str] = []
     alertas: list[str] = []
+    avisos: list[str] = []
 
     # 1) Restricciones obligatorias — nunca anulables por ML
     if v <= 0:
@@ -117,11 +139,19 @@ def evaluar_asignacion(ctx: ContextoAsignacion) -> ResultadoEvaluacion:
     if not ctx.verificacion_proveedor_oficial:
         alertas.append("Proveedor sin verificación oficial (solo simulada o pendiente)")
     if ctx.alerta_sobrecosto:
-        alertas.append("Precio unitario atípico frente a compras comparables")
+        alertas.append("Precio unitario atípico frente a compras comparables (marcado manualmente)")
     if ctx.score_anomalia_proveedor is not None and ctx.score_anomalia_proveedor >= ctx.umbral_anomalia:
         alertas.append(f"Proveedor con comportamiento contractual atípico (score {ctx.score_anomalia_proveedor:.2f})")
     if ctx.indice_prioridad_municipio is not None and ctx.indice_prioridad_municipio < ctx.umbral_prioridad_baja:
         alertas.append("Municipio con baja prioridad territorial relativa")
+
+    # 3) Señales de modelos: REVISION → amarillo (revisión humana); AVISO → informativo, no cambia la decisión
+    for s in ctx.senales:
+        texto = f"{_ORIGEN.get(s.origen, s.origen)} · {s.estado}: {s.explicacion}"
+        if s.efecto == "REVISION":
+            alertas.append(texto)
+        elif s.efecto == "AVISO":
+            avisos.append(texto)
 
     if bloqueos:
         decision = Decision.BLOQUEADA
@@ -129,4 +159,4 @@ def evaluar_asignacion(ctx: ContextoAsignacion) -> ResultadoEvaluacion:
         decision = Decision.REVISION
     else:
         decision = Decision.ELEGIBLE
-    return ResultadoEvaluacion(decision=decision, bloqueos=bloqueos, alertas=alertas)
+    return ResultadoEvaluacion(decision=decision, bloqueos=bloqueos, alertas=alertas, avisos=avisos)

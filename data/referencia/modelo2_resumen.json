@@ -1,0 +1,365 @@
+{
+ "modelo": "anomalias-proveedores",
+ "version": "v0.2.0",
+ "generado": "2026-12-12",
+ "fecha_corte": "2026-12-09",
+ "politica": {
+  "min_contratos": 3,
+  "_min_contratos": "Con menos contratos observados antes de la fecha de corte => HISTORIAL_INSUFICIENTE (sin score inventado).",
+  "percentil_medio": 0.8,
+  "percentil_alto": 0.95,
+  "variables_explicacion": 3
+ },
+ "variables": [
+  "n_contratos",
+  "log_valor_total",
+  "log_valor_mediano",
+  "log_valor_maximo",
+  "n_entidades",
+  "n_categorias",
+  "hhi_entidades",
+  "share_max_contrato",
+  "prop_valor_ultimo_anio",
+  "log_antiguedad_dias",
+  "prop_directa"
+ ],
+ "parametros": {
+  "n_estimators": 300,
+  "max_samples": "auto",
+  "contamination": "auto",
+  "random_state": 42
+ },
+ "n_referencia": 1875,
+ "proveedores_evaluados": 12447,
+ "niveles": {
+  "HISTORIAL_INSUFICIENTE": 10572,
+  "BAJO": 1500,
+  "MEDIO": 281,
+  "ALTO": 94
+ },
+ "validacion_temporal": {
+  "corte": "2024-01-01",
+  "poblacion": 1289,
+  "sancionados_despues_del_corte": 0,
+  "tasa_base": 0.0,
+  "tasa_en_medio_alto": 0.0,
+  "lift_medio_alto": null,
+  "auc_proxy": null,
+  "sancionados_alguna_vez_en_poblacion": 3
+ },
+ "sensibilidad": [
+  {
+   "n_estimators": 300,
+   "max_samples": "auto",
+   "contamination": "auto",
+   "spearman_vs_base": 1.0,
+   "jaccard_top5_vs_base": 1.0,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.234
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "128",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9894,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.739
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "128",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9894,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.739
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "128",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9894,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.739
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "256",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9959,
+   "jaccard_top5_vs_base": 0.803,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 1.96
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "256",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9959,
+   "jaccard_top5_vs_base": 0.803,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 1.96
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "256",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9959,
+   "jaccard_top5_vs_base": 0.803,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 1.96
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "auto",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9959,
+   "jaccard_top5_vs_base": 0.803,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 1.96
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "auto",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9959,
+   "jaccard_top5_vs_base": 0.803,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 1.96
+  },
+  {
+   "n_estimators": 100,
+   "max_samples": "auto",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9959,
+   "jaccard_top5_vs_base": 0.803,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 1.96
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "128",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9943,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.87
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "128",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9943,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.87
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "128",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9943,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.87
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "256",
+   "contamination": "auto",
+   "spearman_vs_base": 1.0,
+   "jaccard_top5_vs_base": 1.0,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.234
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "256",
+   "contamination": "0.05",
+   "spearman_vs_base": 1.0,
+   "jaccard_top5_vs_base": 1.0,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.234
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "256",
+   "contamination": "0.1",
+   "spearman_vs_base": 1.0,
+   "jaccard_top5_vs_base": 1.0,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.234
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "auto",
+   "contamination": "0.05",
+   "spearman_vs_base": 1.0,
+   "jaccard_top5_vs_base": 1.0,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.234
+  },
+  {
+   "n_estimators": 300,
+   "max_samples": "auto",
+   "contamination": "0.1",
+   "spearman_vs_base": 1.0,
+   "jaccard_top5_vs_base": 1.0,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.234
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "128",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9957,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.492
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "128",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9957,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.492
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "128",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9957,
+   "jaccard_top5_vs_base": 0.829,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.492
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "256",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9988,
+   "jaccard_top5_vs_base": 0.91,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.092
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "256",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9988,
+   "jaccard_top5_vs_base": 0.91,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.092
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "256",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9988,
+   "jaccard_top5_vs_base": 0.91,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.092
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "auto",
+   "contamination": "auto",
+   "spearman_vs_base": 0.9988,
+   "jaccard_top5_vs_base": 0.91,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.092
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "auto",
+   "contamination": "0.05",
+   "spearman_vs_base": 0.9988,
+   "jaccard_top5_vs_base": 0.91,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.092
+  },
+  {
+   "n_estimators": 500,
+   "max_samples": "auto",
+   "contamination": "0.1",
+   "spearman_vs_base": 0.9988,
+   "jaccard_top5_vs_base": 0.91,
+   "n_alto": 64,
+   "ratio_alto_pyme_global": 2.092
+  }
+ ],
+ "equidad": {
+  "sin_calibrar": {
+   "n_pyme": 724,
+   "n_no_pyme": 1050,
+   "n_sin_dato": 101,
+   "tasa_alto_pyme": 0.0732,
+   "tasa_alto_no_pyme": 0.0371,
+   "ratio_alto_pyme_vs_no_pyme": 1.971
+  },
+  "calibrado_por_segmento": {
+   "n_pyme": 724,
+   "n_no_pyme": 1050,
+   "n_sin_dato": 101,
+   "tasa_alto_pyme": 0.0497,
+   "tasa_alto_no_pyme": 0.0505,
+   "ratio_alto_pyme_vs_no_pyme": 0.985
+  }
+ },
+ "ejemplos": {
+  "BAJO": {
+   "n_contratos": 4,
+   "percentil": 0.0,
+   "explicacion": "Score de anomalía en el percentil 0% frente a 1.050 proveedores no PYME de referencia. Comportamiento contractual dentro de lo habitual."
+  },
+  "ALTO": {
+   "n_contratos": 42,
+   "percentil": 1.0,
+   "explicacion": "Score de anomalía en el percentil 99% frente a 1.050 proveedores no PYME de referencia. Rasgos más inusuales: valor contratado total de $228.086.716.577, mayor que el 99% de los proveedores; 42 contratos, más que el 99% de los proveedores; vende en 10 categorías UNSPSC distintas. Merece revisión; no es evidencia de irregularidad."
+  },
+  "HISTORIAL_INSUFICIENTE": {
+   "n_contratos": 1,
+   "percentil": null,
+   "explicacion": "Solo 1 contrato(s) observado(s) hasta 2026-12-09: no se calcula score (mínimo 3). La decisión queda en la validación documental."
+  }
+ },
+ "validacion_sintetica": [
+  {
+   "escenario": "sin modificar (proveedores BAJO)",
+   "validacion": "sintética",
+   "n": 400,
+   "medio_o_alto": 0.0,
+   "alto": 0.0
+  },
+  {
+   "escenario": "empresa nueva con un contrato grande",
+   "validacion": "sintética",
+   "n": 400,
+   "medio_o_alto": 0.993,
+   "alto": 0.362
+  },
+  {
+   "escenario": "todo su valor en una entidad y un contrato",
+   "validacion": "sintética",
+   "n": 400,
+   "medio_o_alto": 0.22,
+   "alto": 0.003
+  },
+  {
+   "escenario": "crecimiento súbito (×5 en 12 meses)",
+   "validacion": "sintética",
+   "n": 400,
+   "medio_o_alto": 0.552,
+   "alto": 0.072
+  }
+ ],
+ "segmentos_calibrados": {
+  "NO_PYME": 1050,
+  "PYME": 724,
+  "SIN_DATO": 101
+ }
+}

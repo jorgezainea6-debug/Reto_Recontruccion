@@ -1,4 +1,4 @@
-# Historial del backend · Fases A, B y C
+# Historial del backend · Fases A, B, C y D
 
 Registro cronológico de lo que se construyó, se ejecutó y se verificó en el backend transaccional (Persona 1). Sirve para saber en qué estado quedó cada base de datos y qué comprobaciones respaldan cada entrega. Para empezar a trabajar lee primero la [guía del equipo](GUIA_EQUIPO_FASES_A_B.md).
 
@@ -7,7 +7,7 @@ Registro cronológico de lo que se construyó, se ejecutó y se verificó en el 
 | Elemento | Estado |
 |---|---|
 | Rama de trabajo | `Backper1` (rama oficial de Persona 1) |
-| Migraciones | 001 a 003 en Neon **development**. 004, 005 y 006 (Fase C) solo en las bases locales, pendientes de aplicarse en Neon. |
+| Migraciones | 001 a 006 en Neon **development** (004–006 aplicadas el 13/12/2026 con autorización) y en las bases locales |
 | Producción de Neon | Sin cambios |
 | Pruebas | 126/126 contra PostgreSQL local aislado (`escudo_test`) |
 | `typecheck`, `lint` y `build` | Sin errores |
@@ -132,17 +132,43 @@ Trabajo hecho en `Backper1`.
   - `db:verify` en `escudo_test` antes de las pruebas de la Fase C: «Integridad verificada».
 - **Pendiente:**
   - Conexión real con el servicio de Persona 2 (falta la URL).
-  - Aplicar 004, 005 y 006 en Neon development y verificar allí el cuadre.
   - Configurar ClickHouse y ejecutar `sync:events` contra Neon development.
+
+## Migraciones 004–006 en Neon development (13/12/2026)
+
+Aplicadas con autorización expresa, solo en la rama development (`escudo`, esquema `escudo`), desde el commit `023358a` de `Backper1`.
+
+- **Comprobaciones previas (solo lectura):**
+  - Conexión directa, sin pooler, a la rama development.
+  - 001–003 registradas.
+  - Ningún dato existente viola las restricciones nuevas: 0 pagos no simulados, 0 constancias duplicadas, 0 decisiones finales repetidas. Las 2 revisiones existentes son `SOLICITAR_ACLARACION`, un valor admitido.
+  - Las migraciones solo agregan tablas, columnas con valor por defecto o anulables, restricciones e índices.
+- **`npm run db:migrate`:** «Migraciones aplicadas: 3. Total: 6», en una sola transacción. Las seis quedaron registradas con checksums iguales a los archivos.
+- **`db:verify` antes y después:** «Integridad verificada» y el mismo cuadre: 1.000 M de presupuesto, 720 M asignados, 600 M pagados, 120 M comprometidos, 280 M de saldo global, 50 M de reserva y 230 M disponibles. Los conteos no cambiaron (auditoría 22, outbox 0).
+- **Rutas de la Fase C contra Neon, solo consultas:** proveedores, facturas (legado sin binario), recibidos, conciliación, pagos, alertas, revisiones, necesidades y tablero responden 200. El tablero da 403 a un actor; un documento inexistente da 404; `pagos/evaluar` (de solo lectura) responde 200. `asignaciones/evaluar` no se llamó, porque deja registro de auditoría.
+- **Después:** 126/126 pruebas en `escudo_test`, y `typecheck`, `lint` y `build` sin errores.
+
+## Fase D: integración final (13/12/2026), sin commit
+
+Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica de Persona 2 (`origin/parte_analitica`, con merge `--no-commit`) y el frontend de Persona 3 (parche de `819cfc3..integracion/backend-frontend`). La procedencia de cada archivo y los conflictos están en [INTEGRACION_FINAL.md](INTEGRACION_FINAL.md).
+
+- **Backend:**
+  - `ml.ts` sigue el contrato v0.2.0, valida con zod y aplica un timeout. Envía `codigo_producto` y `x-vercel-protection-bypass` si está configurado. Ante un fallo responde `NO_EVALUADO` → `REVISION`.
+  - Rutas nuevas `GET /api/sesion`, `/api/catalogos` y `/api/equidad`.
+  - Ninguna migración nueva: 001–006 sin cambios.
+- **Frontend:** todas las pantallas de gestión consumen `/api` con sesión real. `/ingresar` y `/revisiones` son nuevas y `/facturas` quedó completa.
+- **Pruebas:** Vitest 131/131 (126 anteriores + 5 nuevas). `typecheck` y `build` correctos. `lint` con 0 errores y 4 advertencias de Persona 3. `pytest`: 83 aprobadas y 5 errores por un parquet offline que no está versionado.
+- **Demostración D9** en `escudo_dev` con los modelos **REAL** del FastAPI local. Los resultados están en [GUIA_DEMO.md](GUIA_DEMO.md). Las identidades contables se verificaron en PostgreSQL.
+- **Neon:** sin escrituras en la Fase D. **ClickHouse:** no configurado; los 40 eventos de la demo quedan `PENDIENTE`.
 
 ## Bases de datos
 
 | Base | Uso | Migraciones | Escrituras de prueba |
 |---|---|---|---|
-| Neon `escudo`, rama development | Integración compartida del equipo | 001, 002 y 003 (004, 005 y 006 pendientes) | No. Solo migraciones autorizadas y verificaciones de lectura. |
+| Neon `escudo`, rama development | Integración compartida del equipo | 001 a 006 | No. Solo migraciones autorizadas y verificaciones de lectura. |
 | Neon, rama de producción | — | Sin cambios | No |
 | Local `escudo_test` (puerto 5433) | Pruebas automatizadas | 001 a 006 | Sí. Cada caso se revierte; las pruebas de concurrencia crean emergencias de prueba propias. |
-| Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001 a 006. Contiene las operaciones de la demo de la Fase C. | Sí. Base desechable. |
+| Local `escudo_dev` (puerto 5433) | Demostración HTTP | 001 a 006. Contiene las operaciones de las demos de las Fases C y D (cinco emergencias `DEMO-D9-*`). | Sí. Base desechable. |
 
 ## Pendientes para las fases siguientes
 

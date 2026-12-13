@@ -3,21 +3,21 @@
 /* Tokens institucionales + paleta de datos validada (CVD-safe) */
 :root {
   color-scheme: light;
-  --institucional: #1f4e79;
-  --institucional-claro: #e8eff7;
-  --superficie: #fcfcfb;
-  --superficie-2: #f3f6fa;
-  --borde: #dfe5ec;
+  --institucional: #153d46;
+  --institucional-claro: #e7f1f0;
+  --superficie: #fbfdfd;
+  --superficie-2: #f1f6f5;
+  --borde: #d9e5e3;
   --texto: #0b0b0b;
   --texto-2: #52514e;
   --texto-3: #7a7974;
 
-  --serie-1: #2a78d6;
-  --serie-2: #eb6834;
+  --serie-1: #0d9488;
+  --serie-2: #d89a25;
 
-  --estado-bien: #0ca30c;
-  --estado-alerta: #fab219;
-  --estado-critico: #d03b3b;
+  --estado-bien: #0d9488;
+  --estado-alerta: #d89a25;
+  --estado-critico: #c2413a;
 }
 
 @theme inline {
