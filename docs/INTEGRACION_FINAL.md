@@ -208,3 +208,11 @@ Una advertencia de la Fase D: la primera ejecución de `pytest` se lanzó sin lo
 - Los indicadores de equidad son descriptivos. Con menos de 30 solicitudes por grupo se marcan como muestra pequeña y no demuestran discriminación.
 - Los municipios `D0001`–`D0008` son sintéticos y no son datos del DANE.
 - `escudo_dev` conserva siete emergencias `DEMO-D9-*`, cuatro de ellas incompletas por los ajustes del script. Hay copia de seguridad: `%LOCALAPPDATA%\escudo-pgtest\respaldos\escudo_dev_20261213_080629.dump`.
+
+## Adenda (rama `backend/adenda`, local)
+
+- **Pruebas:** Vitest 154/154, pytest 105 aprobadas y 8 omitidas, demo HTTP local 24/24.
+- **Migración 007:** solo en las bases locales.
+- **Sin publicar:** sin push, sin Neon y sin despliegue.
+
+Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).

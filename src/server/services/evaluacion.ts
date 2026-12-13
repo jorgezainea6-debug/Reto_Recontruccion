@@ -13,6 +13,12 @@ export const purchase = scope.extend({
 });
 export type Purchase = z.infer<typeof purchase>;
 
+export function finalDistribution(rubros: Array<{ activo: boolean; es_reserva: boolean; porcentaje_maximo: string }>) {
+  const active = rubros.filter(r => r.activo);
+  const sum = active.reduce((n, r) => n.plus(r.porcentaje_maximo), new D(0));
+  return sum.eq(100) && active.filter(r => r.es_reserva).length === 1;
+}
+
 // El catálogo original no tiene es_demo. Solo estos UUID pertenecen al seed sintético.
 const demoProducts = new Set(Array.from({length:10},(_,i)=>demoId("producto",i)));
 export async function assess(ctx: Context, p: Purchase) {
@@ -49,6 +55,9 @@ export async function assess(ctx: Context, p: Purchase) {
     r.necesidad && item?.activo && r.estado_validacion);
   const reasons: string[] = [];
   if (!validValue) reasons.push("MONTO_INVALIDO");
+  // Adenda 1: se permiten configuraciones preliminares (suma < 100 %), pero no se habilitan operaciones
+  // mientras la distribución final de rubros activos no sume exactamente 100 % con una única reserva.
+  if (!finalDistribution(rubros)) reasons.push("DISTRIBUCION_INVALIDA");
   if (!r.activa) reasons.push("EMERGENCIA_INACTIVA");
   if (!r.actor || !r.participa) reasons.push("ACTOR_NO_AUTORIZADO");
   if (!validLinks) reasons.push("RELACION_INVALIDA");

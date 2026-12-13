@@ -200,13 +200,25 @@ const extractionResponse = z.object({
   formato: z.string().max(40), version: z.string().max(40),
   campos: z.record(z.string(), z.object({ valor: extractedValue, confianza: z.number().min(0).max(1), fuente: z.string().max(40) })),
   lineas: z.array(z.object({ cantidad: extractedValue.optional(), precio_unitario: extractedValue.optional(),
+    descripcion: extractedValue.optional(), unidad: extractedValue.optional(), valor: extractedValue.optional(),
     confianza: z.number().min(0).max(1).optional() })).default([]),
+  // Comparación estadística por línea (Modelo 1). Es señal para revisión, nunca un control obligatorio.
+  comparacion_precios: z.array(z.object({ descripcion: extractedValue.optional(), estado: z.string().max(40).optional(),
+    efecto_motor: z.string().max(40).optional(), precio_referencia: extractedValue.optional(),
+    diferencia_pct: extractedValue.optional(), version_modelo: extractedValue.optional(),
+    error: z.string().max(300).optional() })).default([]),
+  moneda: z.string().max(3).nullable().optional(),
   requiere_correccion_manual: z.array(z.string()).default([]),
 });
+export type ExtractedLine = { descripcion: string | null; cantidad: string | null; unidad: string | null;
+  precio_unitario: string | null; valor: string | null; confianza: number };
+export type PriceComparison = { descripcion: string | null; estado: string | null; efecto_motor: string | null;
+  precio_referencia: string | null; diferencia_pct: string | null; version_modelo: string | null };
 export type InvoiceExtraction =
   | { estado: "EXTRAIDA"; version: string; formato: string; sha256: string; requiere_correccion_manual: string[];
       campos: Record<string, { valor: string | null; confianza: number; fuente: string }>;
-      linea_unica: { cantidad: string | null; precio_unitario: string | null; confianza: number } | null }
+      linea_unica: { cantidad: string | null; precio_unitario: string | null; confianza: number } | null;
+      lineas: ExtractedLine[]; comparacion_precios: PriceComparison[]; moneda: string | null }
   | { estado: "NO_DISPONIBLE"; motivo: string };
 export async function extractInvoice(file: { nombre_archivo: string; tipo_mime: string; contenido_base64: string }):
   Promise<InvoiceExtraction> {
@@ -220,7 +232,15 @@ export async function extractInvoice(file: { nombre_archivo: string; tipo_mime: 
     return { estado: "EXTRAIDA", version: r.version, formato: r.formato, sha256: r.archivo.sha256, campos,
       requiere_correccion_manual: r.requiere_correccion_manual.slice(0, 20),
       linea_unica: line ? { cantidad: line.cantidad ?? null, precio_unitario: line.precio_unitario ?? null,
-        confianza: line.confianza ?? 0 } : null };
+        confianza: line.confianza ?? 0 } : null,
+      // Todas las líneas (hasta 200): una factura de varias líneas nunca se reduce en silencio a una sola.
+      lineas: r.lineas.slice(0, 200).map(l => ({ descripcion: l.descripcion ?? null, cantidad: l.cantidad ?? null,
+        unidad: l.unidad ?? null, precio_unitario: l.precio_unitario ?? null, valor: l.valor ?? null, confianza: l.confianza ?? 0 })),
+      comparacion_precios: r.comparacion_precios.slice(0, 200).filter(c => !c.error).map(c => ({
+        descripcion: c.descripcion ?? null, estado: c.estado ?? null, efecto_motor: c.efecto_motor ?? null,
+        precio_referencia: c.precio_referencia ?? null, diferencia_pct: c.diferencia_pct ?? null,
+        version_modelo: c.version_modelo ?? null })),
+      moneda: r.moneda ?? null };
   } catch (e) {
     return { estado: "NO_DISPONIBLE", motivo: reason(e) };
   }

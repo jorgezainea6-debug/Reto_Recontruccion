@@ -7,7 +7,7 @@ import { attachment, decode, describe, store, type Upload } from "./documentos";
 import { active, allocation, decision, eventFields, guarded, inRange, positivePrice, positiveQuantity, day,
   policyVersion, reject, type Allocation } from "./documental";
 import { consultDian, normalizeNit, normalizeNumber } from "../integrations/dian";
-import { extractInvoice, type InvoiceExtraction } from "../integrations/ml";
+import { extractInvoice, modelBase, type InvoiceExtraction } from "../integrations/ml";
 
 export const invoiceData = scope.extend({
   asignacion_id: uuid,
@@ -29,9 +29,13 @@ const columns = `f.id,f.emergencia_id,f.asignacion_id,f.solicitud_id,f.proveedor
 // Evidencia de la extracción asistida: qué leyó el extractor en ESTE archivo (huella verificada) y qué campos
 // registró el usuario distintos o que el extractor no leyó. Es evidencia, no un control: nunca bloquea.
 // El total no se compara: el extraído puede incluir impuestos y el registrado es cantidad × precio unitario.
+type Controles = { lineas: number; observaciones: string[]; senales_estadisticas: string[]; homologacion: object | null };
+const noControls: Controles = { lineas: 0, observaciones: [], senales_estadisticas: [], homologacion: null };
 export function extractionEvidence(x: InvoiceExtraction, p: InvoiceData, hash: string) {
-  if (x.estado !== "EXTRAIDA") return { estado: x.estado, motivo: x.motivo, origen: "SERVIDOR", correcciones: [] as { campo: string }[] };
-  if (x.sha256 !== hash) return { estado: "NO_CORRESPONDE", motivo: "HUELLA_DISTINTA", origen: "SERVIDOR", correcciones: [] };
+  if (x.estado !== "EXTRAIDA") return { estado: x.estado, motivo: x.motivo, origen: "SERVIDOR",
+    correcciones: [] as { campo: string }[], controles: noControls };
+  if (x.sha256 !== hash) return { estado: "NO_CORRESPONDE", motivo: "HUELLA_DISTINTA", origen: "SERVIDOR",
+    correcciones: [], controles: noControls };
   const decimal = (a: string, b: string) => { try { return new D(a).eq(new D(b)); } catch { return false; } };
   const nit = (a: string, b: string) => { const [u, v] = [normalizeNit(a), normalizeNit(b)];
     return u === v || u.slice(0, -1) === v || v.slice(0, -1) === u; }; // con o sin dígito de verificación
@@ -48,7 +52,35 @@ export function extractionEvidence(x: InvoiceExtraction, p: InvoiceData, hash: s
     extraido === null ? [{ campo, tipo: "DIGITADO", extraido, registrado, confianza }]
     : same(extraido, registrado) ? [] : [{ campo, tipo: "CORREGIDO", extraido, registrado, confianza }]);
   return { estado: "EXTRAIDA", origen: "SERVIDOR", version: x.version, formato: x.formato, sha256: x.sha256,
-    campos: x.campos, linea_unica: x.linea_unica, requiere_correccion_manual: x.requiere_correccion_manual, correcciones };
+    campos: x.campos, linea_unica: x.linea_unica, requiere_correccion_manual: x.requiere_correccion_manual, correcciones,
+    lineas: x.lineas, comparacion_precios: x.comparacion_precios, moneda: x.moneda, controles: extractionControls(x, p) };
+}
+
+// Adenda 3: controles sobre lo que dice el documento, comparando valores homologados.
+// El precio aprobado en la asignación es el valor final por unidad (lo que compromete el presupuesto), así que el
+// valor registrado (cantidad × precio unitario) se compara con el TOTAL a pagar del documento, nunca con el subtotal
+// antes de impuestos. Las observaciones dejan la factura en revisión con alerta que impide pagar; las señales
+// estadísticas (Modelo 1 por línea) solo generan revisión y no sustituyen ningún control obligatorio.
+const tolerance = new D("1.00"); // redondeo de un peso, igual que el extractor
+function amount(v: string | null | undefined) { try { return v == null ? null : new D(v); } catch { return null; } }
+export function extractionControls(x: Extract<InvoiceExtraction, { estado: "EXTRAIDA" }>, p: InvoiceData): Controles {
+  const observaciones: string[] = [];
+  // Una factura de varias líneas no se reduce en silencio a la única línea que admite el registro.
+  if (x.lineas.length > 1) observaciones.push("FACTURA_MULTILINEA");
+  const registrado = new D(p.cantidad).times(p.precio_unitario).toDecimalPlaces(2);
+  const [sub, tax, tot] = ["subtotal", "impuestos", "total"].map(k => amount(x.campos[k]?.valor));
+  if (tot && tot.minus(registrado).abs().gt(tolerance)) observaciones.push("TOTAL_EXTRAIDO_DISTINTO");
+  if (sub && tot && sub.plus(tax ?? 0).minus(tot).abs().gt(tolerance)) observaciones.push("TOTALES_INCONSISTENTES");
+  if (x.moneda && x.moneda.toUpperCase() !== "COP") observaciones.push("MONEDA_DISTINTA");
+  const severe = x.comparacion_precios.filter(c => ["RIESGO_ALTO", "CRITICO"].includes(c.estado ?? "") || c.efecto_motor === "REVISION");
+  const unitTotal = tot && new D(p.cantidad).gt(0) ? tot.div(p.cantidad).toDecimalPlaces(4) : null;
+  return { lineas: x.lineas.length, observaciones, senales_estadisticas: severe.length ? ["SOBRECOSTO_ESTADISTICO"] : [],
+    homologacion: { base: "VALOR_FINAL_CON_IMPUESTOS", valor_registrado: money(registrado),
+      subtotal_extraido: sub && money(sub), impuestos_extraidos: tax && money(tax), total_extraido: tot && money(tot),
+      precio_unitario_final_extraido: unitTotal?.toFixed(4) ?? null,
+      precio_unitario_antes_impuestos_extraido: sub && new D(p.cantidad).gt(0) ? sub.div(p.cantidad).toDecimalPlaces(4).toFixed(4) : null,
+      moneda_extraida: x.moneda ?? null, moneda_registrada: "COP",
+      unidad_extraida: x.lineas.length === 1 ? x.lineas[0].unidad : null } };
 }
 
 // Sin el soporte en base64: la auditoría y la respuesta solo conservan su huella.
@@ -114,15 +146,25 @@ export async function evaluateInvoice(ctx: Context, p: InvoiceData) {
 const flagged: Record<string, { severidad: "MEDIA" | "ALTA"; descripcion: string }> = {
   PRECIO_DIFERENTE: { severidad: "ALTA", descripcion: "Precio facturado distinto del aprobado" },
   DIAN_NO_DISPONIBLE: { severidad: "MEDIA", descripcion: "Validación simulada no disponible" },
+  FACTURA_MULTILINEA: { severidad: "MEDIA", descripcion:
+    "El documento tiene varias líneas y el registro admite una: requiere revisión manual de todas las líneas" },
+  TOTAL_EXTRAIDO_DISTINTO: { severidad: "ALTA", descripcion: "El total a pagar del documento difiere del valor registrado" },
+  TOTALES_INCONSISTENTES: { severidad: "ALTA", descripcion: "Subtotal más impuestos no coincide con el total del documento" },
+  MONEDA_DISTINTA: { severidad: "ALTA", descripcion: "El documento no está expresado en COP" },
 };
 
 export async function registerInvoice(ctx: Context, p: z.infer<typeof invoice>) {
   const file = decode(p.soporte);
   // Fuera de la transacción: la llamada al extractor nunca retiene bloqueos.
-  const extraccion = p.extraccion_asistida ? extractionEvidence(await extractInvoice(p.soporte), p, file.hash) : null;
+  // Con el extractor configurado se lee siempre el soporte: así una factura de varias líneas o con totales distintos
+  // no pasa sin revisión solo porque el usuario digitó los datos sin la asistencia.
+  const extraccion = p.extraccion_asistida || modelBase()
+    ? extractionEvidence(await extractInvoice(p.soporte), p, file.hash) : null;
   return write(ctx, p, "FACTURA", async () => {
     const r = await inspect(ctx, p, file, true);
     const a = r.allocation;
+    const extra = extraccion?.controles ?? noControls;
+    r.observaciones.push(...extra.observaciones);
     const entrada = { ...strip(p, file), ...(extraccion ? { extraccion } : {}) };
     const base = { allocation: a, entrada, justificacion: p.justificacion,
       extra: { cantidad: p.cantidad, monto: r.monto_total, resultado_inicial: "REGISTRO" } };
@@ -157,13 +199,33 @@ export async function registerInvoice(ctx: Context, p: z.infer<typeof invoice>) 
       id, "FACTURA_" + code, flagged[code].severidad, flagged[code].descripcion, { es_demo: true,
         precio_aprobado: r.precio_aprobado, precio_facturado: p.precio_unitario, validacion_dian: r.dian,
         operacion_id: ctx.correlation }, policyVersion]);
+    // Señal estadística: alerta abierta para el revisor, sin bloquear el pago (no es un control obligatorio).
+    for (const code of extra.senales_estadisticas) await ctx.db.query(`INSERT INTO escudo.alertas (emergencia_id,
+      solicitud_id,factura_id,tipo,severidad,estado,descripcion,evidencia,version_politica,bloquea_pago)
+      VALUES ($1,$2,$3,$4,'MEDIA','ABIERTA',$5,$6,$7,false)`, [p.emergencia_id, a.solicitud_id, id, "FACTURA_" + code,
+      "Señal estadística de sobrecosto en el documento: requiere revisión, no prueba irregularidad",
+      { es_demo: true, naturaleza: "ESTADISTICA", comparacion_precios: extraccion && "comparacion_precios" in extraccion
+        ? extraccion.comparacion_precios : [], operacion_id: ctx.correlation }, policyVersion]);
     const { rows: [stored] } = await ctx.db.query(`SELECT ${columns} FROM escudo.facturas f WHERE f.id=$1`, [id]);
-    const estado = r.observaciones.length ? "REVISION" : "PENDIENTE_VALIDACION";
+    if (extraccion) await ctx.db.query(`INSERT INTO escudo.extracciones_factura (emergencia_id,factura_id,documento_id,
+      hash_sha256,estado,version_extractor,formato,campos_extraidos,lineas_extraidas,comparacion_precios,
+      valores_registrados,correcciones,controles,usuario_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    [p.emergencia_id, id, stored.documento_id, file.hash, extraccion.estado,
+      "version" in extraccion ? extraccion.version : null, "formato" in extraccion ? extraccion.formato : null,
+      "campos" in extraccion ? extraccion.campos : {}, JSON.stringify("lineas" in extraccion ? extraccion.lineas : []),
+      JSON.stringify("comparacion_precios" in extraccion ? extraccion.comparacion_precios : []),
+      { cufe: p.cufe, numero: p.numero, fecha: p.fecha_factura, nit_emisor: p.nit_emisor, producto_id: p.producto_id,
+        cantidad: p.cantidad, precio_unitario: p.precio_unitario, monto_total: r.monto_total, moneda: "COP",
+        extraccion_asistida: p.extraccion_asistida },
+      JSON.stringify(extraccion.correcciones), extraccion.controles, ctx.user.id]);
+    const estado = r.observaciones.length || extra.senales_estadisticas.length ? "REVISION" : "PENDIENTE_VALIDACION";
     await record(ctx, p.emergencia_id, "FACTURA_REGISTRADA", "facturas", id, null, { ...stored, entrada },
       p.justificacion, eventFields(a, { factura_id: id, cantidad: p.cantidad, monto: r.monto_total,
         resultado_inicial: "REGISTRO", resultado_final: estado, motivo: r.observaciones.join(",") || null,
-        extraccion: extraccion && { estado: extraccion.estado, campos_corregidos: extraccion.correcciones.map(c => c.campo) } }));
-    return { factura: stored, estado, observaciones: r.observaciones, validacion_dian: r.dian, extraccion };
+        extraccion: extraccion && { estado: extraccion.estado, campos_corregidos: extraccion.correcciones.map(c => c.campo),
+          lineas: extra.lineas, observaciones: extra.observaciones, senales_estadisticas: extra.senales_estadisticas } }));
+    return { factura: stored, estado, observaciones: r.observaciones, senales_estadisticas: extra.senales_estadisticas,
+      validacion_dian: r.dian, extraccion };
   }, ["ACTOR", "COORDINADOR"]);
 }
 

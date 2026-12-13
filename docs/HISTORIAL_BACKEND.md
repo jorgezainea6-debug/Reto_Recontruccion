@@ -218,3 +218,18 @@ Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica
 - Tope por demanda pendiente de cada necesidad dentro del motor (hoy la sobrecobertura solo envía a revisión).
 - Pruebas de las pantallas de frontend sobre las rutas de la Fase C.
 - Roles SQL de mínimo privilegio y un proveedor de identidad real antes de producción.
+
+## Adenda obligatoria (13/12/2026, rama local `backend/adenda`)
+
+**Cambios en el código:**
+- Distribución final al 100 % obligatoria para operar.
+- Guarda de idempotencia y evidencia del cupo progresivo; clasificación de proveedores.
+- Migración 007 con la evidencia de extracción inmutable.
+- Controles de varias líneas, totales, moneda y señal estadística.
+- Compuerta de pago con alertas estadísticas separadas.
+- `GET /api/impacto`.
+- NIT seudonimizado en eventos.
+
+**Pruebas:** 12 nuevas en Vitest (154 en total), incluidas 2 de concurrencia.
+
+**Bases:** migración aplicada solo en `escudo_test` y `escudo_dev`. Sin cambios en Neon. Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).

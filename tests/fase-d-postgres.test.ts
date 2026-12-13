@@ -34,6 +34,18 @@ describe("Fase D: tabla de ingesta de ClickHouse", () => {
     expect(eventSalt({ EVENTOS_SAL_USUARIOS: "corta" })).toBeNull();
     expect(eventSalt({ EVENTOS_SAL_USUARIOS: salt })).toBe(salt);
   });
+
+  it("adenda 6: el NIT del proveedor anidado en la señal del modelo sale como huella, nunca en claro", () => {
+    const salt = "s".repeat(32);
+    const out = pseudonymize({ proveedor_id: "p-1", modelos: { proveedor: { nit: "900.123.456-7", estado: "NORMAL" } },
+      nit_emisor: "900123456-7" }, salt) as { modelos: { proveedor: Record<string, string> }; nit_emisor_huella: string; proveedor_id: string };
+    expect(JSON.stringify(out)).not.toMatch(/900\.?123/);
+    expect(out.proveedor_id).toBe("p-1");
+    expect(out.modelos.proveedor).toMatchObject({ estado: "NORMAL", nit_huella: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    // Normalizado: el mismo NIT con o sin puntos y guiones da la misma huella.
+    expect(out.nit_emisor_huella).toBe(out.modelos.proveedor.nit_huella);
+    expect(pseudonymize({ nit: "900123456" }, null)).toEqual({ nit_huella: null });
+  });
 });
 
 describe("Fase D: servicio de modelos en Vercel", () => {

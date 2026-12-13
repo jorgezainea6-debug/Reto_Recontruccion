@@ -158,3 +158,15 @@ El pago se inserta `CONFIRMADO` con `es_simulado = true`; la restricción `pagos
 - La DIAN, el RUES y los pagos son simulaciones. Notas crédito, anticipos, OCR, facturación compartida y transferencias reales están fuera del alcance.
 - Los binarios en PostgreSQL sirven para la demo. Para producción conviene almacenamiento privado de objetos con URL firmada.
 - Las pruebas de concurrencia confirman datos en `escudo_test`. Por eso usan un doble de prueba de la DIAN que acepta CUFE con prefijo `7E57`; está documentado en el archivo de pruebas.
+
+## Adenda: facturación inteligente y compuerta de pago
+
+- **Extracción:** con `ML_API_URL` configurada, el servidor extrae siempre el soporte, sin segundo OCR, y guarda la
+  evidencia inmutable en `extracciones_factura`. La extracción no valida la factura: sigue el control dual.
+- **Valor final:** el valor registrado (cantidad × precio aprobado, valor final por unidad) se compara con el total a
+  pagar del documento, no con el subtotal.
+- **Varias líneas:** una factura de varias líneas queda en REVISION con alerta que impide pagar (`FACTURA_MULTILINEA`).
+- **Señal estadística:** el sobrecosto por línea (Modelo 1) crea una alerta que **no** bloquea el pago ni sustituye
+  los controles obligatorios.
+- **Pago:** se agregaron `CONCILIACION_INCONSISTENTE` y `alertas_estadisticas`, informadas aparte de los motivos.
+  Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).

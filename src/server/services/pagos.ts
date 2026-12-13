@@ -33,7 +33,13 @@ async function inspect(ctx: Context, p: z.infer<typeof paymentData>, lock: boole
   // Una reducción inevitable de un aporte puede dejar la obligación sin respaldo: no se simula el pago.
   if (!ledger.respaldo_suficiente) motivos.push("FINANCIACION_SIN_RESPALDO");
   if (new D(p.monto).gt(limit)) motivos.push("MONTO_EXCEDE_DISPONIBLE");
-  return { factura: f, allocation: a, ledger, motivos,
+  // Facturado por encima de lo asignado, cantidades incompatibles o pagos sobre lo recibido: nunca se paga.
+  if (ledger.estado_conciliacion === "INCONSISTENTE") motivos.push("CONCILIACION_INCONSISTENTE");
+  // Adenda 4: el pago de una obligación ya asignada no es un compromiso nuevo; no se exige saldo del rubro
+  // para compras nuevas (un rubro EXCEDIDO no bloquea por sí solo), sí el respaldo de la propia obligación.
+  // Las señales estadísticas abiertas se informan aparte: no son violaciones obligatorias.
+  const alertas_estadisticas = ledger.alertas.filter(l => !l.bloquea_pago).map(l => ({ id: l.id, tipo: l.tipo, severidad: l.severidad }));
+  return { factura: f, allocation: a, ledger, motivos, alertas_estadisticas,
     calculo: { facturado_validado: money(own.facturado_validado), recibido_valorizado: money(own.recibido_valorizado),
       pagado_factura: money(f.pagado), disponible_factura: money(own.disponible),
       saldo_por_pagar_asignacion: money(ledger.saldo_por_pagar), disponible_pago: money(D.max(0, limit)),
@@ -45,7 +51,8 @@ export async function evaluatePayment(ctx: Context, p: z.infer<typeof paymentDat
   await emergency(ctx, p.emergencia_id);
   const r = await inspect(ctx, p, false);
   return { estado: r.motivos.length ? "BLOQUEADO" : "HABILITADO", motivos: r.motivos, monto: p.monto,
-    calculo: r.calculo, simulado: true };
+    alertas_estadisticas: r.alertas_estadisticas, calculo: r.calculo, simulado: true,
+    aviso: "Pago simulado: no se realizan transferencias bancarias reales." };
 }
 
 export async function simulatePayment(ctx: Context, p: z.infer<typeof payment>) {
@@ -67,7 +74,8 @@ export async function simulatePayment(ctx: Context, p: z.infer<typeof payment>) 
     await record(ctx, p.emergencia_id, "PAGO_SIMULADO", "pagos", paid.id, null, paid, p.justificacion,
       eventFields(a, { factura_id: r.factura.id, pago_id: paid.id, monto: p.monto, resultado_inicial: "SOLICITADO",
         resultado_final: "CONFIRMADO_SIMULADO", motivo: null }));
-    return { pago: paid, conciliacion: await reconcileAllocation(ctx, p.emergencia_id, a.id) };
+    return { pago: paid, alertas_estadisticas: r.alertas_estadisticas,
+      conciliacion: await reconcileAllocation(ctx, p.emergencia_id, a.id) };
   });
 }
 

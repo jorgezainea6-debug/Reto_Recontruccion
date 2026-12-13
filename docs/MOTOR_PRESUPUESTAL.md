@@ -236,3 +236,14 @@ Si una regla de negocio bloquea una reserva, la transacción **se confirma** con
 - No hay transición de reactivación de aportes RECHAZADO o RETIRADO.
 - La autenticación es una sesión de demostración con credenciales por usuario sintético. No es un proveedor de identidad productivo.
 - No existe un procesador del outbox (Persona 2).
+
+## Adenda: distribución final obligatoria y cupo progresivo
+
+- Una configuración preliminar de rubros (suma < 100 %) se puede guardar con `POST /api/rubros`.
+- Mientras los rubros activos no sumen **exactamente 100 %** con una única reserva, toda asignación se bloquea con
+  `DISTRIBUCION_INVALIDA` (`finalDistribution` en `evaluacion.ts`).
+- El pago de una obligación existente no exige saldo del rubro para compras nuevas. Sí exige el respaldo de la
+  obligación y el resto de los controles.
+- Cada constancia incrementa el cupo progresivo una sola vez: guarda por `recibido_id`, además de la transición de
+  estado y del bloqueo por emergencia.
+- El incremento no crea financiación ni cambia topes. Detalle completo, matriz de los 20 criterios y pendientes: [ADENDA_BACKEND.md](ADENDA_BACKEND.md).
