@@ -40,7 +40,7 @@
 
 | # | Actividad | Responsable | Apoyo | Dependencias | Estado | Prioridad | Entregable | Criterio de aceptación |
 |---|---|---|---|---|---|---|---|---|
-| C1 | Credenciales de ClickHouse por un canal privado | P2 | P1 | — | Pendiente | P1 (P0 si la demo lo muestra) | Credenciales | `npm run sync:events` termina con código 0 y los eventos quedan en `PROCESADO` |
+| C1 | Credenciales de ClickHouse por un canal privado | P2 | P1 | — | Completada (ping y permisos verificados) | P1 (P0 si la demo lo muestra) | Credenciales | `npm run sync:events` termina con código 0 y los eventos quedan en `PROCESADO` |
 | C2 | Confirmar la tabla `raw_eventos_outbox` | P2 | P1 | — | Completada | P1 | Confirmación o PR | Las columnas aceptadas coinciden con el DDL |
 | C3 | Política de historial insuficiente (P2-04: AVISO dentro del cupo progresivo) | P2 | P1 | — | Completada | P1 | Decisión | Si cambia, nueva versión de política con pruebas |
 | C4 | Revisar el mapeo de niveles de riesgo | P2 | P1 | — | Completada | P1 | Confirmación | Todos los niveles quedan mapeados |
@@ -50,7 +50,7 @@
 | C8 | Video y guion de la demo | Todos | — | B1 | Pendiente | P0 | Video | Se basa en [GUIA_DEMO.md](GUIA_DEMO.md) |
 
 | C9 | Rol de solo lectura en Neon para el lector de Persona 2 | P2 | P1 | SQL de Persona 2 y autorización | Pendiente | P1 | SQL revisado y aplicado | Solo `SELECT` en el esquema `escudo`, solo en development |
-| C10 | Sal `EVENTOS_SAL_USUARIOS` para `sync:events` | P1 | P2 | C1 | Pendiente | P1 | Variable por canal privado | 32+ caracteres; nunca en el repo ni en Vercel |
+| C10 | Sal `EVENTOS_SAL_USUARIOS` para `sync:events` | P1 | P2 | C1 | Completada (solo en `.env.local`) | P1 | Variable por canal privado | 32+ caracteres; nunca en el repo ni en Vercel |
 
 ## D. Trabajo futuro
 

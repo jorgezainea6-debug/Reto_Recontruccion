@@ -107,7 +107,7 @@ npm run sync:events ─► outbox PENDIENTE → ClickHouse (tabla raw_eventos_ou
 
 | ID | Estado |
 |---|---|
-| P2-01 | Pendiente: credenciales de ClickHouse por un canal privado (usuario que solo escribe `raw_eventos_outbox`) |
+| P2-01 | **Cerrada**: credenciales recibidas por privado; ping correcto, usuario `escudo_backend` con solo `SELECT, INSERT, CREATE TABLE` sobre `raw_eventos_outbox`, y `sync:events` arranca contra Neon development (0 eventos pendientes, nada enviado). Falta: que tus 45 eventos de prueba, enviados antes de P2-08 con `usuario_id` en claro, se borren de `raw_eventos_outbox` |
 | P2-02 | **Cerrada**: `raw_eventos_outbox` es la tabla del backend con su DDL; tu copia es `processed_eventos_outbox` |
 | P2-03 | Pendiente del Preview |
 | P2-04 | **Cerrada**: implementada tu propuesta como `motor-integrado-v2` (AVISO dentro del cupo progresivo; si no, REVISION o bloqueo), con pruebas |
