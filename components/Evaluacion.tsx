@@ -67,9 +67,10 @@ export function ResultadoMotor({ r }: { r: Resultado }) {
           ]} />
           <Modelo titulo="Modelo 2 · Proveedor (Isolation Forest)" s={r.modelos.proveedor} filas={[
             ["Score de anomalía", r.modelos.proveedor.score_anomalia ?? "—"],
-            ["Percentil", r.modelos.proveedor.percentil_anomalia ?? "—"],
+            ["Percentil de anomalía", r.modelos.proveedor.percentil_anomalia ?? "—"],
             ["Fecha de corte", r.modelos.proveedor.fecha_evaluacion ?? "—"],
           ]} />
+          <p className="text-xs text-texto-2 lg:col-span-2">El percentil compara al proveedor con su segmento: no es una probabilidad de fraude ni prueba una irregularidad. Las señales solo envían a revisión humana.</p>
         </div>
       )}
       {r.territorial && <p className="text-xs text-texto-2">Territorial: {r.territorial.estado}{r.territorial.sobrecobertura ? " · sobrecobertura (revisión)" : ""}</p>}

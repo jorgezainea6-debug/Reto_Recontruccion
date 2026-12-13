@@ -44,9 +44,10 @@ export function findings(models: Models, area: Awaited<ReturnType<typeof territo
   for (const [signal, kind] of [[precio, "precio"], [proveedor, "proveedor"]] as const) {
     if (signal.estado === "NO_DISPONIBLE") out.push({ tipo: "MODELO_NO_DISPONIBLE", severidad: "MEDIA",
       requiere_revision: true, detalle: { modelo: kind, senales: signal.senales } });
-    else if (signal.estado === "INSUFICIENTE") out.push({ tipo: "EVIDENCIA_INSUFICIENTE",
-      severidad: signal.efecto === "REVISION" ? "MEDIA" : "BAJA", requiere_revision: signal.efecto === "REVISION",
-      detalle: { modelo: kind, senales: signal.senales } });
+    // Sin evidencia suficiente (precio o historial del proveedor) siempre hay revisión humana, aunque la
+    // política del modelo sugiera solo AVISO: la falta de evidencia nunca equivale a NORMAL (decisión de Persona 1, Fase D).
+    else if (signal.estado === "INSUFICIENTE") out.push({ tipo: "EVIDENCIA_INSUFICIENTE", severidad: "MEDIA",
+      requiere_revision: true, detalle: { modelo: kind, senales: signal.senales, efecto_sugerido: signal.efecto } });
   }
   if (precio.estado === "ATIPICO") out.push({ tipo: "SOBRECOSTO_DETECTADO", severidad: precio.efecto === "REVISION" ? "ALTA" : "BAJA",
     requiere_revision: precio.efecto === "REVISION", detalle: { precio_ofertado: precio.precio_ofertado,

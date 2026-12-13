@@ -126,8 +126,10 @@ describe.skipIf(!url)("Fase C: modelos, motor integrado y revisión humana", () 
     expect(r).toMatchObject({ estado: "REVISION", modelos: { precio: { estado: "INSUFICIENTE", observaciones: 4 } } });
     expect((await alertsOf(r.solicitud_id as string)).map(a => a.tipo)).toEqual(["EVIDENCIA_INSUFICIENTE"]);
     const recent = await request({ proveedor_id: id("proveedor", 10), cantidad: "1000" });
-    expect(recent).toMatchObject({ estado: "ASIGNADA", riesgo_integral: "AVISO",
+    // Fase D: el historial insuficiente retiene para revisión aunque el modelo sugiera AVISO.
+    expect(recent).toMatchObject({ estado: "REVISION", riesgo_integral: "REVISION",
       modelos: { proveedor: { estado: "INSUFICIENTE", efecto: "AVISO" } } });
+    expect((await alertsOf(recent.solicitud_id as string)).map(a => a.tipo)).toEqual(["EVIDENCIA_INSUFICIENTE"]);
   });
 
   it("38: nadie revisa su propia solicitud; el actor no revisa", async () => {

@@ -11,7 +11,7 @@ import { registerReceipt, reviewReceipt } from "../src/server/services/recibidos
 import { evaluatePayment, simulatePayment, listPayments } from "../src/server/services/pagos";
 import { listReconciliation } from "../src/server/services/conciliacion";
 import { readDocument } from "../src/server/services/documentos";
-import { consultDian } from "../src/server/integrations/dian";
+import { consultDian, signedCufe } from "../src/server/integrations/dian";
 import { testPool, context, next, cmd, order, url } from "./budget-fixtures";
 import { bill, blocked, delivery, isolatedEmergency, ok, pdf } from "./documental-fixtures";
 
@@ -179,6 +179,34 @@ describe.skipIf(!url)("Fase C: control documental con PostgreSQL y rollback por 
       monto_total: "1.00" }, false).resultado).toBe("NO_DISPONIBLE");
     const preview = await evaluateInvoice(actor, bill(asignacion, "FE-1002"));
     expect(preview).toMatchObject({ estado: "REGISTRABLE", validacion_dian: { resultado: "VALIDADA_SIMULADA" } });
+  });
+
+  it("11b: serie sintética firmada SIM: válida solo con firma del servidor y sin relajar la unicidad", async () => {
+    const secret = "s".repeat(40);
+    const asignacion = await buy();
+    const issue = (numero: string, total = "15000000.00", key = secret) => ({ numero, fecha_factura: "2026-06-10",
+      cufe: signedCufe({ nit: "DEMO-P-1", numero, fecha: "2026-06-10", total }, key) });
+    // Sin secreto configurado la serie no existe.
+    vi.stubEnv("DIAN_SIM_SECRET", "");
+    expect(blocked(await registerInvoice(next(actor), bill(asignacion, "FE-1001", issue("SIM-T-1")))).motivos)
+      .toContain("DIAN_NO_ENCONTRADA");
+    vi.stubEnv("DIAN_SIM_SECRET", secret);
+    const r = ok(await registerInvoice(next(actor), bill(asignacion, "FE-1001", issue("SIM-T-1"))));
+    expect(r.factura).toMatchObject({ numero: "SIM-T-1", validacion_dian: { resultado: "VALIDADA_SIMULADA",
+      catalogo: "sintetico-firmado-v1", oficial: false } });
+    // La misma factura otra vez sigue siendo duplicada.
+    expect(blocked(await registerInvoice(next(actor), bill(asignacion, "FE-1001", issue("SIM-T-1")))).motivos)
+      .toContain("FACTURA_DUPLICADA");
+    // Datos alterados, firma con otra clave, CUFE arbitrario y número fuera de la serie: no reconocidos.
+    for (const fake of [issue("SIM-T-2", "14000000.00"), issue("SIM-T-3", "15000000.00", "k".repeat(40)),
+      { numero: "SIM-T-4", fecha_factura: "2026-06-10", cufe: "A".repeat(96) },
+      { ...issue("SIM-T-5"), numero: "FX-T-5" }]) {
+      expect(blocked(await registerInvoice(next(actor), bill(asignacion, "FE-1001", fake))).motivos).toContain("DIAN_NO_ENCONTRADA");
+    }
+    // Fuera del modo demo la serie firmada no se reconoce.
+    vi.stubEnv("DEMO_MODE", "false");
+    expect(consultDian({ cufe: issue("SIM-T-6").cufe, nit_emisor: "DEMO-P-1", numero: "SIM-T-6",
+      fecha_factura: "2026-06-10", monto_total: "15000000.00" }, true).resultado).toBe("NO_ENCONTRADA_SIMULADA");
   });
 
   it("12: soporte ausente, tipo falso, XML con DTD y tamaño excesivo", async () => {

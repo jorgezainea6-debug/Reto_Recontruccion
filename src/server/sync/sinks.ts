@@ -10,21 +10,28 @@ const row = (e: OutboxEvent) => ({
   creado_en: e.created_at.toISOString().replace("T", " ").replace("Z", ""),
 });
 
+// Nombre de la tabla de ingesta acordado con Persona 2 (capa raw_). Configurable, pero solo como identificador simple.
+export function eventsTable(name = process.env.CLICKHOUSE_TABLA_EVENTOS || "raw_eventos_outbox") {
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) throw Error("CLICKHOUSE_TABLA_EVENTOS no es un identificador válido.");
+  return name;
+}
+
 // Destino real. La tabla se crea si no existe; insertar dos veces el mismo event_id no duplica tras FINAL.
 export function clickHouseSink(): Sink | null {
   const client = getClickHouse();
   if (!client) return null;
+  const table = eventsTable();
   let ready = false;
   return {
     name: "clickhouse",
     async send(events) {
       if (!ready) {
-        const ddl = readFileSync(join(process.cwd(), "database", "clickhouse", "eventos_outbox.sql"), "utf8")
-          .split("\n").filter(l => !l.startsWith("--")).join("\n");
+        const ddl = readFileSync(join(process.cwd(), "database", "clickhouse", "raw_eventos_outbox.sql"), "utf8")
+          .split("\n").filter(l => !l.startsWith("--")).join("\n").replace("{tabla}", table);
         await client.command({ query: ddl });
         ready = true;
       }
-      await client.insert({ table: "eventos_outbox", values: events.map(row), format: "JSONEachRow" });
+      await client.insert({ table, values: events.map(row), format: "JSONEachRow" });
     },
   };
 }

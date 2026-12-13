@@ -126,6 +126,9 @@ function Panel({ emergencia }: { emergencia: string }) {
                 ))}
               </dl>
               <p className="mt-3 text-xs text-texto-3">Eventos del outbox: {t.datos.outbox.map(o => `${o.estado} ${o.total}`).join(" · ") || "sin eventos"}</p>
+              {t.datos.outbox.some(o => o.estado !== "PROCESADO" && o.total > 0) && (
+                <p className="mt-1 text-xs text-amber-700">Aviso operativo: hay eventos sin sincronizar con ClickHouse. Se conservan y se reintentan; no afectan a las asignaciones confirmadas.</p>
+              )}
             </Tarjeta>
           </div>
         </>

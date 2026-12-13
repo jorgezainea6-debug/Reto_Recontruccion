@@ -7,7 +7,8 @@ Recorrido: aporte → asignación → factura → recibido → pago simulado →
 Requisitos:
 
 - PostgreSQL local en el puerto 5433 con `escudo_dev` migrada y sembrada.
-- `.env.local` con `SESSION_SECRET` y `DEMO_CREDENTIALS`.
+- `.env.local` con `SESSION_SECRET`, `DEMO_CREDENTIALS` y `DIAN_SIM_SECRET` (mínimo 32 caracteres; firma de la serie DIAN sintética). Next.js y el script deben leer el **mismo** valor. Para generarlo sin mostrarlo:
+  `node -e "console.log('DIAN_SIM_SECRET='+require('crypto').randomBytes(36).toString('base64url'))" >> .env.local`
 - El entorno virtual de Python con `requirements-dev.txt`.
 
 ```powershell
@@ -35,7 +36,7 @@ No imprime secretos.
 
 Sin `ML_API_URL`, los modelos aparecen como `SIMULADO`, y solo para los productos y proveedores del seed. Si el servicio falla o tarda, aparecen como `NO_EVALUADO` con efecto `REVISION`, nunca como `NORMAL`.
 
-## Resultado real (13/12/2026, emergencia `DEMO-D9-20261213125116`)
+## Resultado real (13/12/2026, emergencias `DEMO-D9-20261213131342` y `DEMO-D9-20261213131351`)
 
 Los modelos se ejecutaron con origen **REAL**: `anomalias-proveedores` y el modelo de sobrecostos v0.2.0, con política 2026-12-12.
 
@@ -52,9 +53,9 @@ Los modelos se ejecutaron con origen **REAL**: `anomalias-proveedores` y el mode
 | 9 | Colchonetas a 520.000 | 409 REVISION. Modelo 1 REAL: ATIPICO, efecto REVISION. No se descuenta dinero |
 | 10 | DEMO-P-15 a precio normal (100 × 47.500) | 409 REVISION. Modelo 2 REAL: ATIPICO, efecto REVISION |
 | 11 | El REVISOR aprueba la alerta del proveedor atípico | Solicitud → ASIGNADA (4,75 M). Control dual: quien la creó no puede revisarla |
-| 12 | Factura FE-1007 (15 M), registrada por el ACTOR | PENDIENTE. CUFE del catálogo sintético; la DIAN es SIMULADA |
+| 12 | Factura `SIM-D9-<marca>-1` (15 M), registrada por el ACTOR | PENDIENTE; DIAN `VALIDADA_SIMULADA` (`sintetico-firmado-v1`). No hay integración con la DIAN |
 | 13 | Validación de la factura por el COORDINADOR | APROBADA |
-| 14 | La misma factura, otra vez | 409 `FACTURA_DUPLICADA` (además `CANTIDAD_EXCEDIDA` y `MONTO_EXCEDIDO`) |
+| 14 | La misma factura, otra vez | 409 `FACTURA_DUPLICADA` |
 | 15 | Recibido parcial 8.000/10.000 | Registrado por el ACTOR y VALIDADO por el COORDINADOR |
 | 16 | Evaluación de un pago de 15 M | BLOQUEADO: `MONTO_EXCEDE_DISPONIBLE` (lo recibido vale 12 M) |
 | 17 | Pago de 15 M | 409 `PAGO_BLOQUEADO`. No mueve dinero |
@@ -66,13 +67,33 @@ Los modelos se ejecutaron con origen **REAL**: `anomalias-proveedores` y el mode
 | 23 | Cobertura | D0001 Agua embotellada: PARCIAL, 10.000 de 40.000 (25 %) |
 | 24 | Equidad por tamaño de proveedor | MEDIANA: n = 4, tasa de asignación 50 %, muestra pequeña. Es descriptiva y no prueba discriminación |
 
-Sobre el paso 19: el script esperaba al principio 15 M asignados y marcó el paso como no conforme. La diferencia corresponde a los 4,75 M que aprobó el revisor en el paso 11, que es el comportamiento correcto. Se corrigió la expectativa del script y el cuadre se verificó directamente en `v_presupuesto_emergencia`.
+Sobre el paso 19: el total asignado es **19,75 M**, no 15 M. Incluye los 4,75 M de la compra al proveedor atípico que aprobó el revisor humano en el paso 11. El script lo comprueba así, y además verifica las identidades en `v_presupuesto_emergencia`.
+
+Las dos ejecuciones seguidas dieron **24/24**, cada una con su emergencia y su factura `SIM-` propia.
 
 ## Repetición
 
-La duplicidad de facturas es global (NIT + número, CUFE y huella del archivo), y el catálogo DIAN sintético tiene dos facturas de 15 M del proveedor DEMO-P-1: FE-1001 y FE-1007. En la `escudo_dev` actual las dos ya están usadas. Para repetir la demostración completa hay que recrear la base **local** de demostración, y solo con autorización. El script se detiene en el paso 12 con un mensaje claro y no inventa facturas.
+Cada ejecución genera sus propios elementos únicos:
 
-Las ejecuciones incompletas durante el ajuste del script dejaron otras cuatro emergencias `DEMO-D9-*` en `escudo_dev`. No afectan a `ESCUDO-DEMO-001`.
+- emergencia `DEMO-D9-<marca>` con rubros y aportes;
+- inscripción de proveedores en esa emergencia;
+- necesidad y solicitudes;
+- factura `SIM-D9-<marca>-1` con CUFE firmado;
+- soportes PDF y constancia de recibido distintos;
+- claves de idempotencia nuevas.
+
+No hace falta recrear la base: la serie `SIM-` evita depender de las dos facturas de 15 M del catálogo fijo (FE-1001 y FE-1007).
+
+La serie está **controlada**:
+
+- El CUFE es un HMAC-SHA384 con `DIAN_SIM_SECRET` sobre NIT, número, fecha y total.
+- Sin el secreto, con otro secreto, con cualquier dato alterado, con un número fuera de la serie `SIM-` o con `DEMO_MODE` distinto de `true`, el resultado es `NO_ENCONTRADA_SIMULADA` y la factura se bloquea (`DIAN_NO_ENCONTRADA`).
+- No se desactivó ninguna restricción de unicidad: CUFE, huella del archivo y NIT + número siguen siendo únicos.
+- Las facturas históricas no se borran.
+
+Lo cubre la prueba `11b` de `tests/documental-postgres.test.ts`.
+
+`escudo_dev` conserva las emergencias `DEMO-D9-*` de las ejecuciones anteriores; cuatro quedaron incompletas mientras se ajustaba el script. No afectan a `ESCUDO-DEMO-001`. Antes de cualquier recreación futura hay una copia de seguridad: `%LOCALAPPDATA%\escudo-pgtest\respaldos\escudo_dev_20261213_080629.dump` (`pg_dump -Fc`; se restaura con `pg_restore`). Recrear la base requiere autorización.
 
 ## En la interfaz
 

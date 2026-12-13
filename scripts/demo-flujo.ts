@@ -17,7 +17,7 @@ import { z } from "zod";
 import { demoId } from "../database/demo-ids";
 import { createPool } from "../src/server/db/postgres";
 import { developmentTarget } from "./db";
-import { fixtures, syntheticCufe } from "../src/server/integrations/dian";
+import { signedCufe } from "../src/server/integrations/dian";
 
 config({ path: ".env.local", override: false, quiet: true });
 
@@ -26,6 +26,9 @@ if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw Error("Solo se ad
 const dbUrl = process.env.DEMO_DATABASE_URL ?? "";
 if (!dbUrl || developmentTarget(dbUrl) !== "local" || new URL(dbUrl).pathname !== "/escudo_dev")
   throw Error("DEMO_DATABASE_URL debe apuntar a escudo_dev en PostgreSQL local.");
+// Emisión de la serie sintética firmada: el mismo secreto debe tenerlo el servidor Next.
+const dianSecret = process.env.DIAN_SIM_SECRET ?? "";
+if (dianSecret.length < 32) throw Error("Falta DIAN_SIM_SECRET (mínimo 32 caracteres), el mismo del servidor Next.");
 const credentials = z.record(z.uuid(), z.string()).parse(JSON.parse(process.env.DEMO_CREDENTIALS || "{}"));
 
 type Reply = { status: number; ok: boolean; data?: any; error?: { code: string; message: string; details?: any } };
@@ -175,16 +178,14 @@ const review = target ? await reviewer.post("/revisiones", { ...cmd(e, "Revisió
 check("Revisión humana de la alerta", "APROBAR registra la decisión", review.ok ? `aprobada; alertas abiertas ${list.length}` : `${review.status} ${review.error?.code}`,
   review.ok, review.ok ? { resultado: review.data?.solicitud?.estado ?? review.data?.estado } : review.error?.details);
 
-// 10. Factura FE-1001 (15 M) del proveedor DEMO-P-1.
-// El catálogo DIAN simulado es finito y la duplicidad es global: se usa la primera factura de 15 M aún libre.
-const used = new Set((await pool.query("SELECT numero FROM escudo.facturas")).rows.map(r => r.numero));
-const f = fixtures.find(x => x.nit === "DEMO-P-1" && x.total === "15000000.00" && !x.servicio_caido && !used.has(x.numero));
-if (!f) throw Error("No quedan facturas sintéticas de 15 M libres en escudo_dev; recrea la base local de demostración.");
-const bill = () => ({ ...cmd(e), asignacion_id: asignacion, nit_emisor: f.nit, numero: f.numero, cufe: syntheticCufe(f),
+// 10. Factura de 15 M del proveedor DEMO-P-1.
+// Factura única por ejecución: serie SIM firmada (número, CUFE y soporte distintos en cada corrida).
+const f = { nit: "DEMO-P-1", numero: `SIM-D9-${mark}-1`, fecha: "2026-06-10", total: "15000000.00" };
+const bill = () => ({ ...cmd(e), asignacion_id: asignacion, nit_emisor: f.nit, numero: f.numero, cufe: signedCufe(f, dianSecret),
   producto_id: demoId("producto", 0), cantidad: "10000", precio_unitario: "1500", fecha_factura: f.fecha, soporte: pdf(f.numero + "-" + mark) });
 const inv = await actor.post("/facturas", bill());
 const factura: string = inv.data?.factura?.id ?? inv.data?.id;
-check("Registro de factura " + f.numero, "factura registrada (DIAN SIMULADA)", inv.ok ? `${inv.data?.factura?.estado ?? inv.data?.estado}; ${inv.data?.factura?.resultado_dian ?? ""}` : `${inv.status} ${inv.error?.code}`, inv.ok);
+check("Registro de factura " + f.numero, "factura registrada (DIAN SIMULADA)", inv.ok ? `${inv.data?.factura?.estado}; DIAN ${inv.data?.factura?.validacion_dian?.resultado} (${inv.data?.factura?.validacion_dian?.catalogo})` : `${inv.status} ${inv.error?.code}`, inv.ok && inv.data?.factura?.validacion_dian?.resultado === "VALIDADA_SIMULADA");
 const valid = await coordinator.post("/facturas/validar", { ...cmd(e), factura_id: factura, decision: "APROBAR" });
 check("Validación dual de la factura", "aprobada por otro usuario", valid.ok ? "APROBADA" : `${valid.status} ${valid.error?.code}`, valid.ok);
 

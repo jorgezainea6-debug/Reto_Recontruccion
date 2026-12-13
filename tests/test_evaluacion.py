@@ -65,7 +65,13 @@ def test_estados_validos_y_nunca_bloqueado():
 # ------------------------------------------------------------------ evaluar_proveedor
 @pytest.fixture(scope="module")
 def resultados():
-    return pd.read_parquet(DIR_DATOS_PROC / "limpio" / "resultados_proveedores.parquet")
+    # Prueba de DATOS (no unitaria): necesita la salida offline de scripts.entrenar_modelos, generada desde SECOP
+    # vía Croma. Contiene NIT y nombres reales, por eso no se versiona (data/processed/ está en .gitignore).
+    ruta = DIR_DATOS_PROC / "limpio" / "resultados_proveedores.parquet"
+    if not ruta.exists():
+        pytest.skip("Falta data/processed/limpio/resultados_proveedores.parquet: ejecutar el pipeline offline "
+                    "de Persona 2 (descargar_todo -> preprocess -> entrenar_modelos).")
+    return pd.read_parquet(ruta)
 
 
 @pytest.mark.parametrize("nivel", ["BAJO", "ALTO", "HISTORIAL_INSUFICIENTE"])

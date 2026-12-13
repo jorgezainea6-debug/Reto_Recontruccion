@@ -148,7 +148,7 @@ Aplicadas con autorización expresa, solo en la rama development (`escudo`, esqu
 - **Rutas de la Fase C contra Neon, solo consultas:** proveedores, facturas (legado sin binario), recibidos, conciliación, pagos, alertas, revisiones, necesidades y tablero responden 200. El tablero da 403 a un actor; un documento inexistente da 404; `pagos/evaluar` (de solo lectura) responde 200. `asignaciones/evaluar` no se llamó, porque deja registro de auditoría.
 - **Después:** 126/126 pruebas en `escudo_test`, y `typecheck`, `lint` y `build` sin errores.
 
-## Fase D: integración final (13/12/2026), sin commit
+## Fase D: integración final (13/12/2026)
 
 Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica de Persona 2 (`origin/parte_analitica`, con merge `--no-commit`) y el frontend de Persona 3 (parche de `819cfc3..integracion/backend-frontend`). La procedencia de cada archivo y los conflictos están en [INTEGRACION_FINAL.md](INTEGRACION_FINAL.md).
 
@@ -160,6 +160,32 @@ Rama `integracion/escudo-final`, creada desde `023358a`. Incorpora la analítica
 - **Pruebas:** Vitest 131/131 (126 anteriores + 5 nuevas). `typecheck` y `build` correctos. `lint` con 0 errores y 4 advertencias de Persona 3. `pytest`: 83 aprobadas y 5 errores por un parquet offline que no está versionado.
 - **Demostración D9** en `escudo_dev` con los modelos **REAL** del FastAPI local. Los resultados están en [GUIA_DEMO.md](GUIA_DEMO.md). Las identidades contables se verificaron en PostgreSQL.
 - **Neon:** sin escrituras en la Fase D. **ClickHouse:** no configurado; los 40 eventos de la demo quedan `PENDIENTE`.
+
+### Cierre técnico (13/12/2026)
+
+- **Commits locales, sin push:**
+  - `8b21b1c`: integración. Merge de `parte_analitica` con el frontend aplicado como parche; `4dd872c` no se añadió como padre.
+  - `9cbbc6e` en `Backper1`: documentos de Neon.
+  - `1dc4b27`: merge de `Backper1` en la integración.
+  - Commit de cierre técnico.
+- **Demostración reproducible:**
+  - Serie DIAN sintética **firmada** (`SIM-`, HMAC-SHA384 con `DIAN_SIM_SECRET`, solo con `DEMO_MODE`).
+  - Sin relajar la unicidad ni borrar facturas.
+  - 24/24 en dos ejecuciones seguidas, con modelos REAL.
+  - Copia de `escudo_dev` antes de cualquier cambio.
+- **Motor:** el historial o la evidencia insuficiente siempre va a REVISION; antes podía quedar en AVISO. La prueba 36 se actualizó a esa regla.
+- **ClickHouse:** la tabla de ingesta pasa a `raw_eventos_outbox` (configurable). `sync:events` emite un aviso operativo si falla y conserva los eventos.
+- **Vercel:**
+  - `ML_API_URL=mismo-despliegue`.
+  - El secreto de bypass solo viaja a hosts del propio proyecto.
+- **Interfaz:**
+  - El percentil de anomalía se aclara como «no es probabilidad de fraude».
+  - Se marcan los perfiles anonimizados.
+  - El centro de control muestra el aviso operativo del outbox.
+- **Pruebas:**
+  - Vitest 134/134.
+  - pytest 83 aprobadas y 5 omitidas, contra 127.0.0.1:5433; son pruebas de datos que esperan el parquet offline de Persona 2.
+  - Typecheck y build correctos; lint con 0 errores.
 
 ## Bases de datos
 

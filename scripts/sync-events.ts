@@ -19,7 +19,12 @@ run(async () => {
     });
     console.log(JSON.stringify({ destino: sink.name, ...result }));
     console.table(await outboxStatus(pool));
-    if (result.fallidos) process.exitCode = 1;
+    if (result.fallidos) {
+      // Fallo solo de sincronización: aviso operativo. Los eventos quedan en ERROR y se reintentan; las
+      // asignaciones ya confirmadas en PostgreSQL no se revierten.
+      console.warn("AVISO operativo: " + result.fallidos + " eventos sin sincronizar; se conservan para reintento.");
+      process.exitCode = 1;
+    }
   } finally {
     await pool.end();
     await closeClickHouse();

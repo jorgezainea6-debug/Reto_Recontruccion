@@ -179,7 +179,7 @@ Para analítica: cuenta facturado, recibido y pagado a partir de eventos distint
 
 ### Consumidor hacia ClickHouse (C6)
 
-`npm run sync:events` lee el outbox y envía los eventos a la tabla `eventos_outbox` de ClickHouse ([DDL](../database/clickhouse/eventos_outbox.sql)). La crea si no existe.
+`npm run sync:events` lee el outbox y envía los eventos a la tabla de ingesta `raw_eventos_outbox` de ClickHouse ([DDL](../database/clickhouse/raw_eventos_outbox.sql)), en la base `CLICKHOUSE_DATABASE` (`escudo`). La crea si no existe. El nombre sigue la capa `raw_` de Persona 2 y se puede cambiar con `CLICKHOUSE_TABLA_EVENTOS`, que solo admite un identificador simple. Es el **único** consumidor: Persona 2 no necesita implementar `scripts.consumir_outbox`.
 
 - **Entrega «al menos una vez».** La tabla es `ReplacingMergeTree` ordenada por `event_id`: consulta con `FINAL` o con `argMax`/`uniqExact(event_id)` para no contar duplicados.
 - **Columnas:** `event_id`, `tipo_evento`, `entidad`, `entidad_id`, `emergencia_id`, `payload` (JSON en texto), `creado_en` y `recibido_en`.
@@ -192,9 +192,9 @@ Para analítica: cuenta facturado, recibido y pagado a partir de eventos distint
 
 - **ClickHouse no está configurado** en ningún entorno del backend: `CLICKHOUSE_URL`, `CLICKHOUSE_USER` y `CLICKHOUSE_PASSWORD` están vacías. No se ejecutó `sync:events` contra un destino real ni se reenviaron eventos históricos.
 - **Dos esquemas conviven sin choque:**
-  - el del backend, la tabla `eventos_outbox` en `CLICKHOUSE_DATABASE`;
+  - el del backend, la tabla de ingesta `raw_eventos_outbox` en `CLICKHOUSE_DATABASE`;
   - el analítico de Persona 2, `sql/clickhouse/001_schema.sql`, con tablas `raw_*`, `processed_*` y `results_*` en la base `escudo`, que Python carga mediante `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT` y `CLICKHOUSE_SECURE`.
-- Persona 2 propuso llamar `raw_eventos_outbox` a la tabla de eventos. **Está pendiente de acordar**: no se renombró ni se creó ninguna tabla.
+- Se adoptó el nombre `raw_eventos_outbox` que propuso Persona 2, porque coincide con su diseño: `ReplacingMergeTree` por `event_id` y capa `raw_`. Antes no existía ninguna tabla en ClickHouse, así que no quedan tablas paralelas. **Falta la confirmación de Persona 2.**
 
 ### Modelos (Fase D)
 

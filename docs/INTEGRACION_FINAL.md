@@ -2,7 +2,29 @@
 
 Rama de trabajo: `integracion/escudo-final`, creada desde `Backper1` @ `023358a` (Fase C).
 
-Estado al 13/12/2026: **sin commit**. Los cambios están en el árbol de trabajo y en el índice. El merge de `origin/parte_analitica` está abierto con `--no-commit`. No se hizo push, merge a `main` ni despliegue.
+Commits locales del 13/12/2026, sin push:
+
+| Commit | Contenido |
+|---|---|
+| `8b21b1c` | Merge de `origin/parte_analitica` (padres `023358a` y `673cd38`), con el frontend aplicado como parche |
+| `9cbbc6e` (en `Backper1`) | Documentos de Neon development |
+| `1dc4b27` | Merge de `Backper1` en la integración. `Backper1` queda como ancestro |
+| commit de cierre técnico | Serie DIAN firmada, reglas de revisión, tabla de ingesta y ajustes para Vercel |
+
+No se hizo push, merge a `main` ni despliegue.
+
+## 0. Estado por pieza
+
+| Pieza | Implementado | Probado localmente | Conectado a servicio externo | Desplegado | Pendiente |
+|---|---|---|---|---|---|
+| Backend Next.js (`/api/*`, 35 rutas) | Sí | Sí: Vitest 134/134 y demostración por HTTP 24/24, dos veces | Neon development: solo lectura en la Fase D | No | Preview en Vercel |
+| PostgreSQL (migraciones 001–006) | Sí | Sí (`escudo_test`, `escudo_dev`) | Neon development: 001–006 aplicadas y verificadas | Neon development (no producción) | Nada en la Fase D |
+| Frontend (12 páginas) | Sí | Sí: 200 en `next dev` y build correcto | A través de `/api` | No | Preview |
+| Modelos v0.2.0 (FastAPI `/api/py`) | Sí (Persona 2) | Sí: uvicorn local, origen REAL | No | No | Función Python en el Preview |
+| Serie DIAN sintética firmada | Sí | Sí (prueba 11b y demostración) | No aplica: es una **simulación**, sin integración con la DIAN | No | `DIAN_SIM_SECRET` en el Preview |
+| Outbox y consumidor (`sync:events`) | Sí | Sí, con dobles de prueba (arriendos, reintentos, deduplicación) | **No**: ClickHouse no configurado | No | Credenciales y prueba real autorizada |
+| Indicadores de equidad y cobertura | Sí | Sí | No | No | Validar con datos reales |
+| Datos de proveedores reales (parquet) | Persona 2, offline | No: 5 pruebas omitidas | No | No | Pipeline offline de Persona 2 |
 
 ## 1. Procedencia
 
@@ -49,7 +71,7 @@ Se aplicó el diff `819cfc3..integracion/backend-frontend` como parche de 3 vía
 
 `lib/demo.ts`, `lib/services/api-backend.ts` y `lib/services/api-ml.ts` ya no se importan desde ninguna página. Se dejan sin borrar por ser código de Persona 3 y se consideran **obsoletos**.
 
-Si se autoriza el commit, se propone registrar `4dd872c` como padre adicional del merge para conservar la autoría de Persona 3 en la historia.
+**`4dd872c` no se añadió como padre.** Se verificó que representa fielmente el frontend de Persona 3: es el merge de `Backper1@819cfc3` con `origin/frontend@5a41ee8` (autor Jorge Zainea), con la subcarpeta movida a la raíz y solo tres correcciones de compilación de una línea. Aun así, añadirlo exigía editar `MERGE_HEAD` a mano e incorporaba una raíz de historia no relacionada y la base de la Fase B. La autoría queda registrada en el mensaje de `8b21b1c` con `Co-authored-by` y en este documento. Las ramas de Persona 3 se conservan intactas.
 
 ### Conflictos resueltos
 
@@ -93,7 +115,7 @@ La autorización siempre se aplica en el servidor. Ocultar un botón en la inter
 | PostgreSQL Neon `development` (`br-tiny-sky-bd3vdvav`) | 6 migraciones con checksum correcto. `db:verify` íntegro: 1000/720/280, pagado 600, comprometido 120. Sin escrituras en la Fase D. |
 | PostgreSQL local (puerto 5433) | `escudo_test` para las pruebas y `escudo_dev` para la demostración. |
 | Modelos (FastAPI local, `127.0.0.1:8001`) | **REAL**: v0.2.0, fecha de corte 2026-12-09, política 2026-12-12. Responden aunque se bloqueen pandas, numpy y sklearn. |
-| ClickHouse | **No configurado**: faltan `CLICKHOUSE_URL`, `CLICKHOUSE_USER` y `CLICKHOUSE_PASSWORD`. Los eventos quedan `PENDIENTE` en `escudo.outbox`. No se enviaron eventos. |
+| ClickHouse | **No configurado** (`NOT_CONFIGURED`): `CLICKHOUSE_URL`, `CLICKHOUSE_USER` y `CLICKHOUSE_PASSWORD` están vacías. Los eventos quedan `PENDIENTE` en `escudo.outbox`. No se envió ni se reenvió ningún evento. |
 | FastAPI en Vercel | No desplegado, porque requiere autorización. |
 
 ## 4. Decisiones pendientes con Persona 2 (sección 8 de `acuerdo_integracion.md`)
@@ -101,30 +123,84 @@ La autorización siempre se aplica en el servidor. Ocultar un botón en la inter
 | Punto | Estado en esta integración |
 |---|---|
 | Variable de la URL analítica | Se usa `ML_API_URL`, la base que incluye `/api/py`. `ANALITICA_URL` no se lee. |
-| Analítica caída: ¿`AVISO` o `REVISION`? | Se usa `REVISION` porque es más conservador. Requiere acuerdo. |
+| Analítica caída: ¿`AVISO` o `REVISION`? | **REVISION** (decisión de Persona 1). |
+| `HISTORIAL_INSUFICIENTE` (en `revision_persona1.md` se proponía aviso) | **REVISION** (decisión de Persona 1, Fase D). El motor no respeta en este caso el AVISO de `policies.json`. |
+| `ATENCION` y `MEDIO` | Siguen como **AVISO**: según la política de Persona 2 no son sobrecosto (`RIESGO_ALTO`/`CRITICO`) ni proveedor atípico (`ALTO`), que van a REVISION. |
 | Llamada HTTP antes del bloqueo | Implementada: `prepareModels` se ejecuta fuera de la transacción. |
 | Mapeo de estados | `NORMAL` y `BAJO` → `NORMAL`. `ATENCION`, `RIESGO_ALTO`, `CRITICO`, `MEDIO` y `ALTO` → `ATIPICO`. Las dos variantes de evidencia o historial insuficiente → `INSUFICIENTE`. |
-| Nombres en ClickHouse | **Sin congelar.** El backend escribe en `eventos_outbox` (`database/clickhouse/eventos_outbox.sql`) y Persona 2 propuso `raw_eventos_outbox`. No se renombró nada. |
+| Nombres en ClickHouse | Se adoptó **`raw_eventos_outbox`** (`database/clickhouse/raw_eventos_outbox.sql`), configurable con `CLICKHOUSE_TABLA_EVENTOS`. Hay un único consumidor (TypeScript). Falta la confirmación de Persona 2. |
 | Precios del seed, presentaciones y municipios reales | Pendientes. No se modificó el seed compartido. |
 
-## 5. Pruebas (13/12/2026)
+## 5. Reglas de decisión vigentes (cierre técnico)
+
+| Situación | Resultado |
+|---|---|
+| Restricción financiera o documental obligatoria incumplida (presupuesto, rubro, cupo, validación, duplicado) | **BLOQUEADA**, sin descontar dinero |
+| Sobrecosto (`RIESGO_ALTO` o `CRITICO`) | REVISION |
+| Proveedor atípico (`ALTO`) | REVISION |
+| Evidencia de precio o historial del proveedor insuficiente | REVISION |
+| Modelo requerido no disponible (error, tiempo agotado, respuesta inválida o sin configuración) | REVISION (`MODELO_NO_DISPONIBLE`), con origen `NO_EVALUADO` |
+| Fallo de ClickHouse que impide una evaluación requerida | El servicio Python responde con error, el resultado es `NO_EVALUADO` y la solicitud va a REVISION. Hoy los modelos leen `data/referencia`, no ClickHouse |
+| Fallo de ClickHouse solo al sincronizar eventos | **Aviso operativo**: `sync:events` deja los eventos en `ERROR` para reintento, y el centro de control muestra el aviso. Las asignaciones confirmadas no se revierten |
+| `ATENCION` (precio) o `MEDIO` (proveedor) | AVISO, visible en `hallazgos` |
+
+Nunca se devuelve `NORMAL` sin evidencia. El percentil de anomalía se presenta como una comparación con el segmento del proveedor, **no** como una probabilidad de fraude. La interfaz lo indica de forma explícita.
+
+## 6. Modelos y datos de demostración
+
+| Elemento | Naturaleza |
+|---|---|
+| Ejecución de `evaluar_precio` y `evaluar_proveedor` (v0.2.0, política 2026-12-12) | **Algoritmo real** de Persona 2, ejecutado en el FastAPI local |
+| Referencias de precio (`sobrecostos_gb_p95.csv`, `distribuciones_precios.json`) y `proveedores_evaluados.csv` | Derivados de **datos históricos reales** (SECOP y TVEC, con corte 2026-12-09). Los NIT están seudonimizados con SHA-256 |
+| Proveedores `DEMO-P-1` a `DEMO-P-20`, actores, emergencias y municipios `D0001`–`D0008` | **Sintéticos** (seed de Persona 1) |
+| Resultado del Modelo 2 para un `DEMO-P-n` | **Anonimizado**. Ver la asociación más abajo |
+| Señales sin `ML_API_URL` | **Fixtures simulados** (`fixture-demo-v1`), con origen `SIMULADO` |
+| Facturas `FE-*` y `SIM-*`, y RUES | **Simulaciones**. No existe integración con la DIAN ni con RUES |
+
+Cómo se asocia un `DEMO-P-n` a un resultado real:
+
+1. `config/proveedores_demo.json` asigna un perfil a cada NIT y un nivel a cada perfil. Por ejemplo, `ATIPICO_SINTETICO` → `ALTO`.
+2. `proveedor_ejemplo(nivel)` elige **un solo** proveedor real de `proveedores_evaluados.csv` según una regla determinista:
+   - **BAJO:** el de menor percentil entre los que tienen al menos 5 contratos.
+   - **ALTO:** el de mayor percentil entre los que muestran antigüedad corta o concentración en un contrato.
+   - **Historial insuficiente:** respuesta sin score.
+3. Todos los DEMO del mismo nivel reciben el mismo caso, con montos redondeados y sin NIT.
+
+La respuesta lo declara en `advertencias`, y la interfaz marca «Perfil anonimizado de un proveedor real: no es historial propio». No es el historial contractual del proveedor ficticio.
+
+## 7. Pruebas (cierre técnico, 13/12/2026)
 
 | Prueba | Resultado |
 |---|---|
-| `npx vitest run` (desde `C:\`, con `escudo_test`) | **131/131**: las 126 anteriores, 1 de D4 y 4 de la Fase D. |
-| `pytest` (con `POSTGRES_HOST=127.0.0.1`, `POSTGRES_PORT=9`) | 83 aprobadas y 5 errores. Los 5 están en `tests/test_evaluacion.py` y fallan porque falta `data/processed/limpio/resultados_proveedores.parquet`, una salida offline no versionada. |
+| `npm run test` (Vitest desde `C:\`, con `escudo_test`) | **134/134**: las 131 anteriores más 3 nuevas (serie DIAN firmada, tabla de ingesta y helpers de Vercel). La prueba 36 se actualizó a la regla nueva: historial insuficiente → REVISION. |
+| `pytest` (comprobado antes: `127.0.0.1:5433/escudo_test`, sin `DATABASE_URL` ni `.env`) | **83 aprobadas y 5 omitidas.** Las 5 omitidas son pruebas de **datos** que dependen de `data/processed/limpio/resultados_proveedores.parquet` (ver la sección 8). |
 | `npm run typecheck` | Sin errores. |
 | `npm run lint` | 0 errores y 4 advertencias, en `lib/services/api-backend.ts` (obsoleto, de Persona 3). |
-| `npm run build` | Correcto: 12 páginas estáticas y 35 rutas API dinámicas. No accede a la base durante la compilación. |
+| `npm run build` | Correcto: 12 páginas y 35 rutas API. No accede a la base durante la compilación. |
 | Páginas en `next dev` | Las 12 responden 200. |
-| Flujo D9 | Ver [GUIA_DEMO.md](GUIA_DEMO.md). |
+| Demostración con modelos REAL | **24/24 en dos ejecuciones seguidas** con facturas `SIM-` distintas. Ver [GUIA_DEMO.md](GUIA_DEMO.md). |
 
-Una advertencia sobre la primera ejecución de `pytest` en la Fase D: se lanzó sin los ajustes de entorno y se detuvo de inmediato. Pudo intentar un `SELECT 1` contra `localhost:5432` desde `/api/py/salud`. No escribe datos.
+Una advertencia de la Fase D: la primera ejecución de `pytest` se lanzó sin los ajustes de entorno y se detuvo de inmediato. Pudo intentar un `SELECT 1` contra `localhost:5432`. Desde entonces la configuración se comprueba antes de cada ejecución.
 
-## 6. Limitaciones
+## 8. El parquet que falta
 
-- DIAN y RUES son **simulados**: no existe integración oficial.
-- El catálogo de facturas sintéticas es finito y la duplicidad es global. Por eso la demostración completa solo puede repetirse dos veces por base (FE-1001 y FE-1007).
-- Los NIT `DEMO-P-n` reciben el resultado **anonimizado** de un proveedor real con el mismo perfil. Lo indica `advertencias`.
-- Los indicadores de equidad son descriptivos. Con menos de 30 solicitudes por grupo se marcan como muestra pequeña. No demuestran discriminación.
+| Pregunta | Respuesta |
+|---|---|
+| Archivo | `resultados_proveedores.parquet` |
+| Ruta esperada | `data/processed/limpio/` |
+| Script que lo genera | `python -m scripts.entrenar_modelos --version v0.2.0 --sobrescribir`, que usa `scripts/entrenar_proveedores.py`, línea `res.to_parquet(...)` |
+| Entradas | `contratos_secop.parquet`, `sanciones_secop.parquet` y `proveedores.parquet` (de `python -m scripts.preprocess`), que se generan desde `data/raw` (`python -m scripts.descargar_todo`) |
+| Fuente original | SECOP II y TVEC (datos.gov.co, a través de **Croma**, unos 300 créditos con `CROMA_API_KEY`) |
+| Dependencias | pandas, numpy, scikit-learn, scipy y pyarrow (`requirements-dev.txt`) |
+| Tamaño | Desconocido aquí: el archivo no existe en este equipo. La versión publicable seudonimizada (`data/referencia/proveedores_evaluados.csv`) ocupa 3,6 MB y tiene 12.447 filas |
+| ¿Versionar? | **No.** Contiene NIT y nombres reales, y `data/processed/*` está en `.gitignore`. Persona 2 debe entregarlo por un canal privado o el equipo lo regenera, lo que gasta créditos de Croma y requiere autorización |
+| Pruebas afectadas | `test_proveedor_niveles_y_contrato` (×3), `test_fecha_corte_sin_fuga` y `test_niveles_validos`. Son pruebas de **datos**: el fixture las **omite** con el motivo explícito cuando falta el archivo. No se borró ninguna prueba ni se creó un archivo ficticio |
+
+## 9. Limitaciones
+
+- DIAN y RUES son **simulados**: no existe integración oficial. La serie `SIM-` solo se reconoce con `DIAN_SIM_SECRET` (del lado del servidor) y con `DEMO_MODE=true`.
+- Con la regla nueva de historial insuficiente → REVISION, la mayoría de los proveedores reales irá a revisión humana. En el corte actual, 10.572 de 12.447 tienen menos de 3 contratos (`docs/impacto.md`). Es un riesgo de **carga operativa** y de **equidad** para proveedores nuevos o pequeños.
+- Los NIT `DEMO-P-n` reciben el resultado anonimizado de un proveedor real (ver la sección 6).
+- Los indicadores de equidad son descriptivos. Con menos de 30 solicitudes por grupo se marcan como muestra pequeña y no demuestran discriminación.
 - Los municipios `D0001`–`D0008` son sintéticos y no son datos del DANE.
+- `escudo_dev` conserva siete emergencias `DEMO-D9-*`, cuatro de ellas incompletas por los ajustes del script. Hay copia de seguridad: `%LOCALAPPDATA%\escudo-pgtest\respaldos\escudo_dev_20261213_080629.dump`.

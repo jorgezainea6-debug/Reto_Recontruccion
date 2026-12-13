@@ -53,7 +53,7 @@ Lee la sección «Para Persona 2» de [INTEGRACION_ML.md](INTEGRACION_ML.md).
 
 - Lo esencial: publicar el servicio con `/evaluar/precio` y `/evaluar/proveedor/{nit}` y entregar la URL base.
 - El motor traduce `efecto_motor`, nunca bloquea por un modelo y trata cualquier respuesta inválida como `NO_DISPONIBLE`, lo que lleva a revisión.
-- Para analítica, consume los eventos de [CONTRATOS_INTEGRACION.md](CONTRATOS_INTEGRACION.md#eventos-outbox-fase-c) y deduplica por `event_id`. Cuando ClickHouse esté configurado, `npm run sync:events` llena `eventos_outbox`.
+- Para analítica, consume los eventos de [CONTRATOS_INTEGRACION.md](CONTRATOS_INTEGRACION.md#eventos-outbox-fase-c) y deduplica por `event_id`. Cuando ClickHouse esté configurado, `npm run sync:events` llena `raw_eventos_outbox`.
 
 ## Usuarios para la demo
 

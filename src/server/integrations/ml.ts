@@ -131,11 +131,23 @@ const supplierResponse = z.object({
 const text = (v: number | null | undefined) => v === null || v === undefined ? null : String(v);
 const version = (v: string) => v.split(" v")[1] ?? v;
 
+// "mismo-despliegue": la API Python del MISMO despliegue de Vercel (misma versión de código que Next).
+export function modelBase(env: Partial<Record<string, string>> = process.env) {
+  const raw = env.ML_API_URL?.trim();
+  if (raw === "mismo-despliegue") return env.VERCEL_URL ? `https://${env.VERCEL_URL}/api/py` : undefined;
+  return raw ? raw.replace(/\/+$/, "") : undefined;
+}
+// El secreto de bypass solo viaja a hosts de este proyecto en Vercel; nunca a un ML_API_URL externo.
+export function ownVercelHost(url: string, env: Partial<Record<string, string>> = process.env) {
+  const host = new URL(url).host;
+  return url.startsWith("https://") && [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL]
+    .some(own => Boolean(own) && own === host);
+}
 async function call(url: string, init: RequestInit) {
   const headers = new Headers(init.headers);
   // Despliegues protegidos de Vercel: llamada servidor a servidor con el secreto de automatización.
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  if (bypass) headers.set("x-vercel-protection-bypass", bypass);
+  if (bypass && ownVercelHost(url)) headers.set("x-vercel-protection-bypass", bypass);
   const r = await fetch(url, { ...init, headers, cache: "no-store",
     signal: AbortSignal.timeout(Number(process.env.ML_TIMEOUT_MS ?? 4000)) });
   if (!r.ok) throw Error(`HTTP_${r.status}`);
@@ -177,7 +189,7 @@ async function real(base: string, input: ModelInput) {
 }
 
 export async function evaluateModels(input: ModelInput): Promise<Models> {
-  const base = process.env.ML_API_URL?.replace(/\/+$/, "");
+  const base = modelBase();
   let result;
   try {
     result = base ? await real(base, input) : input.demo && process.env.DEMO_MODE === "true"

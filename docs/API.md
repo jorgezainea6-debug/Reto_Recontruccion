@@ -385,7 +385,13 @@ Se cuenta una fila por solicitud única. Las advertencias recuerdan que los dato
 - `POST {ML_API_URL}/evaluar/precio` con `{ producto, codigo_producto, unidad_medida, cantidad, precio_unitario, region }`;
 - `GET {ML_API_URL}/evaluar/proveedor/{nit}`.
 
-Las respuestas se validan con zod. Python nunca asigna, cambia presupuesto ni paga: solo devuelve señales.
+Las respuestas se validan con zod. Python nunca asigna, cambia presupuesto ni paga: solo devuelve señales. En Vercel, `ML_API_URL=mismo-despliegue` usa `https://$VERCEL_URL/api/py`. La cabecera `x-vercel-protection-bypass` solo se envía a hosts del propio proyecto.
+
+La evidencia insuficiente, de precio o de historial del proveedor, **siempre** envía a REVISION. El efecto que sugirió el modelo queda en `detalle.efecto_sugerido` de la alerta.
+
+### DIAN simulada: serie firmada `SIM-`
+
+Además del catálogo fijo (`FE-1001`…), con `DEMO_MODE=true` y `DIAN_SIM_SECRET` (mínimo 32 caracteres, solo en el servidor) se reconocen las facturas con número `SIM-…` cuyo `cufe` sea `HMAC-SHA384(DIAN_SIM_SECRET, "escudo-dian-sim-v1|NIT|NUMERO|fecha|total")` en hexadecimal mayúscula. NIT y número van normalizados y el total lleva dos decimales. La validación devuelve `catalogo: "sintetico-firmado-v1"` y `oficial: false`. Cualquier otro CUFE da `DIAN_NO_ENCONTRADA`.
 
 | Campo en `modelos.precio` / `modelos.proveedor` | Valores |
 |---|---|

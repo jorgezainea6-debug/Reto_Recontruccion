@@ -7,8 +7,36 @@ import { getCatalogs, getEquity, whoAmI } from "../src/server/services/catalogos
 import { reviewAlert, listAlerts } from "../src/server/services/revisiones";
 import { snapshot } from "../src/server/services/presupuesto";
 import { testPool, context, next, cmd, order, url } from "./budget-fixtures";
+import { eventsTable } from "../src/server/sync/sinks";
+import { modelBase, ownVercelHost } from "../src/server/integrations/ml";
 
 vi.mock("server-only", () => ({}));
+
+describe("Fase D: tabla de ingesta de ClickHouse", () => {
+  it("usa raw_eventos_outbox por defecto y solo acepta identificadores simples", () => {
+    vi.stubEnv("CLICKHOUSE_TABLA_EVENTOS", "");
+    expect(eventsTable()).toBe("raw_eventos_outbox");
+    expect(eventsTable("eventos_prueba")).toBe("eventos_prueba");
+    for (const bad of ["escudo.raw", "x; DROP TABLE y", "Mayus", "1tabla"]) expect(() => eventsTable(bad)).toThrow();
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("Fase D: servicio de modelos en Vercel", () => {
+  it("mismo-despliegue usa VERCEL_URL y el bypass solo viaja a hosts propios en https", () => {
+    expect(modelBase({ ML_API_URL: "mismo-despliegue", VERCEL_URL: "escudo-abc.vercel.app" }))
+      .toBe("https://escudo-abc.vercel.app/api/py");
+    expect(modelBase({ ML_API_URL: "mismo-despliegue" })).toBeUndefined();
+    expect(modelBase({ ML_API_URL: "http://127.0.0.1:8001/api/py/" })).toBe("http://127.0.0.1:8001/api/py");
+    expect(modelBase({})).toBeUndefined();
+    const env = { VERCEL_URL: "escudo-abc.vercel.app", VERCEL_BRANCH_URL: "escudo-git-x.vercel.app" };
+    expect(ownVercelHost("https://escudo-abc.vercel.app/api/py/evaluar/precio", env)).toBe(true);
+    expect(ownVercelHost("https://escudo-git-x.vercel.app/api/py/x", env)).toBe(true);
+    for (const url of ["https://otro.example.com/api/py", "http://escudo-abc.vercel.app/api/py",
+      "https://escudo-abc.vercel.app.evil.com/api/py", "http://127.0.0.1:8001/api/py"]) expect(ownVercelHost(url, env)).toBe(false);
+    expect(ownVercelHost("https://escudo-abc.vercel.app/api/py", {})).toBe(false);
+  });
+});
 
 // Fase D: lecturas para la interfaz y equidad por solicitud única. Rollback por caso.
 describe.skipIf(!url)("Fase D: sesión, catálogos y equidad", () => {

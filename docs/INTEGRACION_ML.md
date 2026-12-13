@@ -27,7 +27,7 @@ El adaptador está en `src/server/integrations/ml.ts` y entrega una forma establ
 | ATENCION / MEDIO | `ATIPICO` | AVISO: queda en `hallazgos`, sin revisión |
 | RIESGO_ALTO, CRITICO / ALTO | `ATIPICO` | REVISION |
 | EVIDENCIA_INSUFICIENTE | `INSUFICIENTE` | REVISION |
-| HISTORIAL_INSUFICIENTE | `INSUFICIENTE` | AVISO (según `policies.json`) |
+| HISTORIAL_INSUFICIENTE | `INSUFICIENTE` | REVISION. `policies.json` sugiere AVISO; el motor lo sube a revisión por decisión de Persona 1 en la Fase D (sin evidencia nunca equivale a NORMAL). El efecto sugerido queda en `detalle.efecto_sugerido` |
 | Error, tiempo agotado, respuesta inválida o sin configuración | `NO_DISPONIBLE` | REVISION (`MODELO_NO_DISPONIBLE`) |
 
 **Nunca se devuelve `NORMAL` por defecto.** Los valores numéricos del modelo se conservan como texto informativo y no intervienen en cálculos financieros.
@@ -97,9 +97,9 @@ La solicitud guarda en `resultado_evaluacion` las señales, los `hallazgos`, `re
 ## Para Persona 2
 
 1. Desplegar el servicio Python con `/api/py/evaluar/precio` y `/api/py/evaluar/proveedor/{nit}` y entregar su URL base, que se configura como `ML_API_URL` en Vercel.
-2. Los NIT demo (`DEMO-P-n`) no existen en SECOP. Con el servicio real, el modelo de proveedores dará `HISTORIAL_INSUFICIENTE` (AVISO), salvo que se agregue un catálogo demo.
-3. Los municipios demo (`D0001`…) no son DANE: el adaptador envía `region: null` (referencia nacional).
-4. El producto se envía como `"<nombre> (<unidad>)"`. Si se necesita la presentación exacta («AGUA POTABLE BOTELLA 600 ML»), conviene acordar un mapeo por `producto_id`.
+2. Los NIT demo (`DEMO-P-n`) no existen en SECOP. Persona 2 agregó `config/proveedores_demo.json`: cada NIT tiene un perfil, y el perfil recibe el resultado **anonimizado** de un único proveedor real con el mismo nivel (`proveedor_ejemplo`). Todos los DEMO del mismo nivel reciben el mismo caso. No es historial propio del proveedor ficticio y la respuesta lo declara en `advertencias`.
+3. Los municipios demo (`D0001`…) no son DANE. El adaptador envía `region` con el código demo; el modelo lo acepta (`D\d{4}`) y usa la referencia nacional.
+4. El producto se envía como `producto` (nombre), `codigo_producto` (`DEMO-PROD-n`) y `unidad_medida`. La homologación está en `config/homologacion_productos.json` (Persona 2).
 5. Respuestas con un estado desconocido o sin `efecto_motor` válido se tratan como `NO_DISPONIBLE`.
 
 ## Limitaciones
