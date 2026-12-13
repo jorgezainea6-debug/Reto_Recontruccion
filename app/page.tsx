@@ -2,6 +2,7 @@
 
 import Grafico, { ESTADOS, SERIES } from "@/components/Grafico";
 import { Cargando, Estado, Sintetico, TablaApi } from "@/components/Operacion";
+import { useState } from "react";
 import { ConSesion, useSesion } from "@/components/Sesion";
 import { Encabezado, Kpi, Tarjeta } from "@/components/ui";
 import { cop, numero, useConsulta, valor } from "@/lib/escudo";
@@ -59,6 +60,8 @@ function Panel({ emergencia }: { emergencia: string }) {
           </div>
         </>
       )}
+
+      {p.datos && t.datos && doc && <ImpactoMonetario asignado={p.datos.asignado_acumulado} doc={doc} solicitudes={t.datos.solicitudes} />}
 
       <Tarjeta titulo="Estado de los rubros (COP)">
         <Cargando cargando={r.cargando} error={r.error} />
@@ -134,5 +137,59 @@ function Panel({ emergencia }: { emergencia: string }) {
         </>
       )}
     </>
+  );
+}
+
+// Impacto monetario con lo que ya entrega el servidor. Reglas (docs/impacto_monetario.md):
+// las etapas del embudo son el mismo gasto en momentos distintos y no se suman; lo bloqueado no es ahorro.
+function ImpactoMonetario({ asignado, doc, solicitudes }: { asignado: string; doc: Tablero["ejecucion_documental"];
+  solicitudes: Tablero["solicitudes"] }) {
+  const [consultado] = useState(() => new Date());
+  const etapas = [
+    ["Asignado vigente", asignado],
+    ["Facturado validado", doc.monto_facturado_validado as string],
+    ["Recibido validado (valorizado)", doc.monto_recibido_validado as string],
+    ["Pagado (simulado)", doc.monto_pagado as string],
+  ] as const;
+  const base = valor(asignado);
+  const de = (...estados: string[]) => {
+    const f = solicitudes.filter(x => estados.includes(x.estado));
+    return f.length ? { n: f.reduce((a, x) => a + x.total, 0), monto: f.reduce((a, x) => a + valor(x.monto), 0) } : undefined;
+  };
+  const revision = de("REVISION");
+  const bloqueado = de("BLOQUEADA", "RECHAZADA");
+  return (
+    <Tarjeta titulo="Impacto monetario de los controles">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Recorrido del gasto</h3>
+          <ul className="space-y-2 text-sm">
+            {etapas.map(([k, v]) => {
+              const pct = base > 0 ? Math.min(100, (valor(v) / base) * 100) : 0;
+              return <li key={k}>
+                <div className="flex justify-between gap-2"><span>{k}</span><span className="font-semibold tabular-nums">{cop(v)}</span></div>
+                <div className="mt-1 h-2 rounded bg-superficie-2" role="presentation"><div className="h-2 rounded" style={{ width: `${pct}%`, background: SERIES[0] }} /></div>
+              </li>;
+            })}
+          </ul>
+          <p className="mt-2 text-xs text-texto-3">Son etapas sucesivas del mismo dinero: no se suman entre sí.</p>
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Lo que detuvieron los controles</h3>
+          <dl className="grid gap-2 text-sm">
+            <div className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">En revisión humana (solicitudes)</dt>
+              <dd className="font-semibold tabular-nums">{revision ? `${cop(revision.monto.toFixed(2))} · ${numero(revision.n)} ${revision.n === 1 ? "solicitud" : "solicitudes"}` : "Sin dato"}</dd>
+              <dd className="text-xs text-texto-3">Aún sin decisión: no es ahorro ni hallazgo.</dd></div>
+            <div className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">Bloqueado o rechazado por el motor (solicitudes)</dt>
+              <dd className="font-semibold tabular-nums">{bloqueado ? `${cop(bloqueado.monto.toFixed(2))} · ${numero(bloqueado.n)} ${bloqueado.n === 1 ? "solicitud" : "solicitudes"}` : "Sin dato"}</dd>
+              <dd className="text-xs text-texto-3">No se comprometió. No equivale a ahorro: parte pudo corregirse y volver a solicitarse.</dd></div>
+            <div className="rounded-lg bg-superficie-2 px-3 py-2"><dt className="text-xs text-texto-2">Ahorro con evidencia</dt>
+              <dd className="font-semibold">Sin dato en esta vista</dd>
+              <dd className="text-xs text-texto-3">Solo cuenta lo que tiene evidencia (duplicidad, pago en exceso o sobreprecio evitados). Se calcula en la capa analítica.</dd></div>
+          </dl>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-texto-3">Datos de demostración. Consultado el {consultado.toLocaleString("es-CO")}. Fuente: PostgreSQL (servidor); facturas y pagos rechazados no están incluidos en «bloqueado».</p>
+    </Tarjeta>
   );
 }

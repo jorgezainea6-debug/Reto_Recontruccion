@@ -92,7 +92,7 @@ export function TablaApi<T>({ filas, columnas, clave }: {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr className="border-b border-borde text-left text-xs uppercase tracking-wide text-texto-2">
-          {columnas.map(c => <th key={c.titulo} className={`py-2 pr-4 font-medium ${c.derecha ? "text-right" : ""}`}>{c.titulo}</th>)}
+          {columnas.map(c => <th key={c.titulo} scope="col" className={`py-2 pr-4 font-medium ${c.derecha ? "text-right" : ""}`}>{c.titulo}</th>)}
         </tr></thead>
         <tbody>{filas.map(f => (
           <tr key={clave(f)} className="border-b border-borde/60 align-top hover:bg-superficie-2">

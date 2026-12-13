@@ -269,6 +269,17 @@ function Recibidos({ emergencia, recibidos, facturas, cargando, error, recargar 
   );
 }
 
+// Condiciones que evalúa el servidor en /pagos/evaluar. La interfaz solo traduce los motivos que devuelve.
+const CONDICIONES_PAGO: [string, string, string][] = [
+  ["FACTURA_NO_VALIDADA", "Factura validada", "La factura aún no está en estado VALIDADA."],
+  ["ASIGNACION_NO_VIGENTE", "Asignación vigente", "La asignación no está vigente o fue cancelada."],
+  ["PROVEEDOR_NO_AUTORIZADO", "Proveedor validado y habilitado", "El proveedor no está validado o tiene una inhabilidad confirmada."],
+  ["SIN_RECIBIDO_VALIDADO", "Recibido validado", "No hay cantidades recibidas y validadas que respalden el pago."],
+  ["ALERTA_BLOQUEANTE", "Sin alertas que bloqueen el pago", "Hay una alerta abierta (p. ej. posible duplicidad) que exige revisión antes de pagar."],
+  ["FINANCIACION_SIN_RESPALDO", "Financiación con respaldo", "Los aportes vigentes no respaldan la obligación."],
+  ["MONTO_EXCEDE_DISPONIBLE", "Monto dentro del disponible", "El monto supera lo disponible de la factura o el saldo por pagar de la asignación."],
+];
+
 function Pagos({ emergencia, pagos, facturas, cargando, error, recargar }: { emergencia: string; pagos: Pago[]; facturas: Factura[];
   cargando: boolean; error?: ApiError; recargar: () => void }) {
   const { puede } = useSesion();
@@ -276,34 +287,59 @@ function Pagos({ emergencia, pagos, facturas, cargando, error, recargar }: { eme
   const [errorPrevia, setErrorPrevia] = useState<ApiError>();
   const op = useOperacion<{ pago: Pago }>();
   const [sel, setSel] = useState({ factura_id: "", monto: "" });
+  const [justificacion, setJustificacion] = useState("");
   const validadas = facturas.filter(x => x.estado === "VALIDADA");
   async function evaluar() {
     setPrevia(undefined); setErrorPrevia(undefined);
     try { setPrevia(await api("/pagos/evaluar", { emergencia_id: emergencia, ...sel })); } catch (e) { setErrorPrevia(e as ApiError); }
   }
+  const cambiar = (c: Partial<typeof sel>) => { setSel({ ...sel, ...c }); setPrevia(undefined); op.limpiar(); };
+  const conocidos = new Set(CONDICIONES_PAGO.map(c => c[0]));
+  const otros = previa?.motivos.filter(m => !conocidos.has(m)) ?? [];
   return (
     <>
       {puede("COORDINADOR", "REVISOR", "AUDITOR") && (
-        <Tarjeta titulo="Evaluar y registrar pago simulado">
+        <Tarjeta titulo="Puerta de pago (simulado)">
+          <p className="mb-3 text-sm text-texto-2">Ningún pago es real: es una simulación del control previo. El servidor revisa todas las condiciones;
+            el registro solo se habilita si las cumple todas.</p>
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-sm font-medium">Factura validada<select value={sel.factura_id} onChange={e => { setSel({ ...sel, factura_id: e.target.value }); setPrevia(undefined); op.limpiar(); }} className={entrada}>
+            <label className="text-sm font-medium">Factura validada<select value={sel.factura_id} onChange={e => cambiar({ factura_id: e.target.value })} className={entrada}>
               <option value="">Selecciona…</option>{validadas.map(x => <option key={x.id} value={x.id}>{x.numero} · {cop(x.monto_total)}</option>)}</select></label>
-            <label className="text-sm font-medium">Monto (COP)<input value={sel.monto} inputMode="decimal" onChange={e => { setSel({ ...sel, monto: e.target.value }); setPrevia(undefined); op.limpiar(); }} className={entrada} /></label>
+            <label className="text-sm font-medium">Monto (COP)<input value={sel.monto} inputMode="decimal" onChange={e => cambiar({ monto: e.target.value })} className={entrada} /></label>
             <div className="flex items-end gap-2">
-              <Boton type="button" disabled={!sel.factura_id || !sel.monto} onClick={evaluar}>Evaluar</Boton>
-              {puede("COORDINADOR") && <Boton type="button" enviando={op.enviando} disabled={!previa} onClick={async () => {
-                const justificacion = prompt("Justificación del pago simulado");
-                if (justificacion && await op.ejecutar("/pagos", { emergencia_id: emergencia, ...sel, justificacion })) recargar();
-              }}>Registrar pago simulado</Boton>}
+              <Boton type="button" disabled={!sel.factura_id || !sel.monto} onClick={evaluar}>Evaluar condiciones</Boton>
             </div>
           </div>
+          {validadas.length === 0 && !cargando && <p className="mt-2 text-sm text-texto-2">No hay facturas validadas para evaluar.</p>}
           <div className="mt-3">
             <ErrorApi error={errorPrevia} />
-            {previa && <div className="text-sm"><Estado valor={previa.estado} /> {previa.motivos.map(m => <code key={m} className="ml-2 text-xs">{m}</code>)}
-              <dl className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">{Object.entries(previa.calculo ?? {}).map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-superficie-2 px-3 py-1"><dt className="text-xs text-texto-2">{k.replaceAll("_", " ")}</dt><dd className="tabular-nums">{typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? cop(v) : String(v)}</dd></div>))}</dl></div>}
+            {previa && <div className="text-sm">
+              <p className="flex items-center gap-2 font-medium">Resultado del servidor: <Estado valor={previa.estado} /></p>
+              <ul className="mt-2 grid gap-1 sm:grid-cols-2" aria-label="Condiciones para el pago">
+                {CONDICIONES_PAGO.map(([codigo, titulo, motivo]) => {
+                  const falla = previa.motivos.includes(codigo);
+                  return <li key={codigo} className={`rounded-lg border px-3 py-2 ${falla ? "border-red-300 bg-red-50" : "border-borde"}`}>
+                    <span aria-hidden className="mr-1">{falla ? "✗" : "✓"}</span>
+                    <span className="font-medium">{titulo}</span> <span className="sr-only">{falla ? "no cumple" : "cumple"}</span>
+                    {falla && <span className="block text-xs text-texto-2">{motivo} <code>{codigo}</code></span>}
+                  </li>;
+                })}
+              </ul>
+              {otros.length > 0 && <p className="mt-2 text-xs">Otros motivos: {otros.map(m => <code key={m} className="ml-1">{m}</code>)}</p>}
+              <dl className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">{Object.entries(previa.calculo ?? {}).map(([k, v]) => (
+                <div key={k} className="rounded-lg bg-superficie-2 px-3 py-1"><dt className="text-xs text-texto-2">{k.replaceAll("_", " ")}</dt><dd className="tabular-nums">{typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? cop(v) : String(v)}</dd></div>))}</dl>
+              {puede("COORDINADOR") && previa.estado === "HABILITADO" && (
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="grow text-sm font-medium">Justificación del pago simulado
+                    <input value={justificacion} onChange={e => setJustificacion(e.target.value)} className={entrada} /></label>
+                  <Boton type="button" enviando={op.enviando} disabled={justificacion.trim().length < 5} onClick={async () => {
+                    if (await op.ejecutar("/pagos", { emergencia_id: emergencia, ...sel, justificacion })) { setJustificacion(""); recargar(); }
+                  }}>Registrar pago simulado</Boton>
+                </div>)}
+              {previa.estado !== "HABILITADO" && <p className="mt-2 text-sm text-texto-2">El pago no puede registrarse mientras alguna condición no se cumpla.</p>}
+            </div>}
             <ErrorApi error={op.error} />
-            {op.resultado && <Confirmado>Pago simulado {op.resultado.pago.referencia} por {cop(op.resultado.pago.monto)}. No cambia lo asignado ni el saldo del rubro.</Confirmado>}
+            {op.resultado && <Confirmado>Pago simulado {op.resultado.pago.referencia} confirmado por el servidor por {cop(op.resultado.pago.monto)}. No cambia lo asignado ni el saldo del rubro.</Confirmado>}
           </div>
         </Tarjeta>
       )}
