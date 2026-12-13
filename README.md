@@ -147,6 +147,7 @@ pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + Clic
 | Documento | Contenido |
 |---|---|
 | [docs/arquitectura.md](docs/arquitectura.md) | Componentes, flujo de asignación, compuerta de pago, eventos y decisiones |
+| [docs/clickhouse.md](docs/clickhouse.md) | ClickHouse Cloud: usuarios, conexión de cada persona, flujo de datos y consultas para tableros (credenciales por privado) |
 | [docs/diccionario_datos.md](docs/diccionario_datos.md) | Todas las tablas de ClickHouse con su clase de dato, generado por `python -m scripts.diccionario_datos` |
 | [docs/metodologia_modelos.md](docs/metodologia_modelos.md) | Modelos 1 y 2, métricas, evaluación en el flujo real, extractor de facturas y limitaciones |
 | [docs/impacto_monetario.md](docs/impacto_monetario.md) | Embudo del gasto, observado, retenido, bloqueado y ahorro solo con evidencia |
