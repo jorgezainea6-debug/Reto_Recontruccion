@@ -152,7 +152,6 @@ def limpiar_contratos(h, defl: Deflactor) -> tuple[pd.DataFrame, dict]:
     out["proveedor"] = c["provider"].map(reparar_texto).str.strip().str.upper()
     out["entidad_nit"] = c["entity_nit"].map(lambda v: normalizar_nit(v)[0])
     out["entidad"] = c["entity"].map(reparar_texto).str.strip().str.upper()
-    out["doc_representante"] = c["legal_rep_document"].map(lambda v: normalizar_nit(v)[0])
     out["proveedor_es_pyme"] = c["provider_is_sme"].str.lower().map({"true": True, "false": False, "si": True, "no": False})
     out["proveedor_tamano"] = c["provider_size"]
     out["objeto"] = c["object"].map(reparar_texto)

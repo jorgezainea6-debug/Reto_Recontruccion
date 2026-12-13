@@ -1,4 +1,4 @@
--- Generado por python -m scripts.cargar_clickhouse el 2026-12-12. No editar a mano.
+-- Generado por python -m scripts.cargar_clickhouse el 2026-12-13. No editar a mano.
 CREATE DATABASE IF NOT EXISTS escudo;
 
 -- raw: 15.080 filas al generar
@@ -165,7 +165,6 @@ CREATE TABLE IF NOT EXISTS escudo.processed_contratos
     `proveedor` String,
     `entidad_nit` String,
     `entidad` String,
-    `doc_representante` String,
     `proveedor_es_pyme` Nullable(UInt8),
     `proveedor_tamano` String,
     `objeto` String,

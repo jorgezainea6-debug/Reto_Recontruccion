@@ -8,6 +8,10 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+import base64
+import binascii
+
+from escudo.documentos.facturas import FacturaInvalida, extraer_factura
 from escudo.modelos.evaluacion import RAIZ, evaluar_precio, evaluar_proveedor, proveedor_ejemplo
 from escudo.modelos.sobrecostos_runtime import resumen
 
@@ -76,3 +80,25 @@ def laboratorio_proveedores() -> dict:
     if not ruta.exists():
         raise HTTPException(404, "Modelo 2 sin resumen: ejecutar scripts.entrenar_proveedores")
     return json.loads(ruta.read_text(encoding="utf-8"))
+
+
+class SoporteFactura(BaseModel):
+    """Mismo objeto `soporte` del backend (POST /api/facturas), más contexto opcional para comparar."""
+    nombre_archivo: str = Field(min_length=1, max_length=250)
+    tipo_mime: str = Field(pattern=r"^(application/pdf|application/xml|image/png|image/jpeg)$")
+    contenido_base64: str = Field(max_length=2_900_000)
+    region: str | None = Field(default=None, pattern=r"^(\d{2}|\d{5}|D\d{4})$")
+    esperado: dict | None = Field(default=None, description="nit_proveedor, cantidad, precio_unitario, monto_autorizado, producto, codigo_producto")
+
+
+@router.post("/facturas/extraer")
+def api_extraer_factura(s: SoporteFactura) -> dict:
+    """Extrae CUFE, NIT, número, fecha, líneas, impuestos y total con confianza por campo. No guarda el archivo."""
+    try:
+        contenido = base64.b64decode(s.contenido_base64, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(422, "contenido_base64 inválido") from e
+    try:
+        return extraer_factura(s.nombre_archivo, s.tipo_mime, contenido, s.region, s.esperado)
+    except FacturaInvalida as e:
+        raise HTTPException(422, str(e)) from e

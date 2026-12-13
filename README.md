@@ -116,9 +116,28 @@ pytest && python -m scripts.cargar_clickhouse --recrear         # pruebas + Clic
 - **Demo y video:** `python -m scripts.agregados_persona3 && python -m scripts.graficas_video` → página `/demo`,
   imágenes en `docs/video/` y cifras en [docs/impacto.md](docs/impacto.md).
 - Revisión de los cambios en el motor: [docs/revision_persona1.md](docs/revision_persona1.md).
-- **Integración con el backend (Persona 1):** [docs/acuerdo_integracion.md](docs/acuerdo_integracion.md). Consumidor de
-  outbox → ClickHouse con indicadores de cobertura y equidad: `python -m scripts.consumir_outbox [--bucle 60]`
-  (requiere `OUTBOX_DATABASE_URL`).
+- **Integración con el backend (Persona 1):** [docs/acuerdo_integracion.md](docs/acuerdo_integracion.md).
+  - El backend consume su outbox y lo escribe en ClickHouse `eventos_outbox`.
+  - `python -m scripts.consumir_outbox [--bucle 60]` lo copia minimizado y recalcula cobertura, equidad e
+    impacto monetario. Requiere `OUTBOX_DATABASE_URL`, que puede ser de solo lectura.
+- **Facturas:** `POST /api/py/facturas/extraer` lee XML UBL DIAN, PDF o imagen y devuelve campos con confianza,
+  validaciones y comparación de precios ([escudo/documentos/facturas.py](escudo/documentos/facturas.py)).
+- **Criterios de aceptación (adenda §7):**
+  `python -m scripts.aceptacion --base http://localhost:3100 --credenciales <.env.local del backend>` ejecuta los 20
+  criterios por HTTP contra el backend → [docs/aceptacion.md](docs/aceptacion.md) (20/20).
+
+## Documentación (entregables de la adenda)
+
+| Documento | Contenido |
+|---|---|
+| [docs/arquitectura.md](docs/arquitectura.md) | Componentes, flujo de asignación, compuerta de pago, eventos y decisiones |
+| [docs/diccionario_datos.md](docs/diccionario_datos.md) | Todas las tablas de ClickHouse con su clase de dato, generado por `python -m scripts.diccionario_datos` |
+| [docs/metodologia_modelos.md](docs/metodologia_modelos.md) | Modelos 1 y 2, métricas, evaluación en el flujo real, extractor de facturas y limitaciones |
+| [docs/impacto_monetario.md](docs/impacto_monetario.md) | Embudo del gasto, observado, retenido, bloqueado y ahorro solo con evidencia |
+| [docs/proteccion_datos.md](docs/proteccion_datos.md) | Ley 1581: datos tratados, minimización, seguridad, retención y pendientes |
+| [docs/aceptacion.md](docs/aceptacion.md) | Resultado de los 20 criterios contra la API real |
+| [docs/difusion.md](docs/difusion.md) | Guion del video de 60–90 s y publicaciones para LinkedIn y X |
+| [docs/acuerdo_integracion.md](docs/acuerdo_integracion.md) | Contrato con el backend y estado de cada punto de la adenda |
 
 ## Fuentes vía Croma (detalle)
 

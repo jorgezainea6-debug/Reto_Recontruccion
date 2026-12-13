@@ -1,14 +1,17 @@
-"""Consumidor del outbox transaccional (backend de Persona 1) → ClickHouse.
+"""Eventos del outbox del backend (Persona 1) → tabla analítica minimizada en ClickHouse.
+
+Quién consume la cola: el backend. `npm run sync:events` (src/server/sync/outbox.ts) toma los eventos de
+`escudo.outbox` con lease_token/lease_hasta, los marca y los escribe en ClickHouse `eventos_outbox`
+(ReplacingMergeTree por event_id, payload completo). Un segundo consumidor sobre la misma cola competiría con el
+suyo, por eso este módulo NO lee ni marca `escudo.outbox`: lee `eventos_outbox` y produce `raw_eventos_outbox`.
 
 Garantías:
-  - Lotes con `FOR UPDATE SKIP LOCKED`: varios consumidores pueden correr a la vez sin tomar el mismo evento.
-  - Entrega «al menos una vez»: el evento se marca PROCESADO solo después de insertarlo en ClickHouse,
-    en la misma transacción que lo bloqueó. Si algo falla antes del commit, el evento se reintenta.
-  - Idempotencia: raw_eventos_outbox es ReplacingMergeTree ORDER BY event_id → una reentrega no duplica.
-  - Errores: el evento queda en ERROR con `intentos` y `ultimo_error`; se reintenta hasta `max_intentos`.
-  - Minimización: `usuario_id` → huella SHA-256; se descartan campos sensibles (soportes, credenciales,
-    justificaciones, datos de contacto) aunque eventos futuros los incluyan.
-  - Nunca toca tablas financieras: solo lee y actualiza filas de `outbox`.
+  - Idempotencia: se copian solo los event_id que aún no están en raw_eventos_outbox, y esa tabla también es
+    ReplacingMergeTree por event_id; repetir una pasada no duplica.
+  - Minimización (Ley 1581): `usuario_id` → huella SHA-256; se descartan campos sensibles (soportes, credenciales,
+    justificaciones, contacto) aunque eventos futuros los incluyan. Los tableros y los indicadores leen solo
+    raw_eventos_outbox; `eventos_outbox` queda como tabla técnica de acceso restringido.
+  - Un evento malformado no detiene la pasada: se cuenta como error y se reintenta en la siguiente.
 """
 
 from __future__ import annotations
@@ -69,91 +72,73 @@ def fila_evento(event_id, tipo_evento, entidad, entidad_id, payload, created_at)
 
 @dataclass
 class Resultado:
-    procesados: int = 0
+    copiados: int = 0
     errores: int = 0
     lotes: int = 0
     tipos: dict[str, int] = field(default_factory=dict)
 
 
-class ConsumidorOutbox:
-    def __init__(self, pg_url: str, clickhouse, esquema_pg: str = "escudo", bd_ch: str = "escudo",
-                 lote: int = 500, max_intentos: int = 5):
-        if not re.fullmatch(r"[a-z_][a-z0-9_]*", esquema_pg) or not re.fullmatch(r"[a-z_][a-z0-9_]*", bd_ch):
-            raise ValueError("Nombre de esquema o base inválido")
-        self.pg_url, self.ch, self.esquema, self.bd = pg_url, clickhouse, esquema_pg, bd_ch
-        self.lote, self.max_intentos = lote, max_intentos
+class LectorEventosOutbox:
+    """Copia minimizada de `{bd}.eventos_outbox` (sink del backend) a `{bd}.raw_eventos_outbox`."""
+
+    def __init__(self, clickhouse, bd_ch: str = "escudo", lote: int = 1000, tabla_origen: str = "eventos_outbox"):
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", bd_ch) or not re.fullmatch(r"[a-z_][a-z0-9_]*", tabla_origen):
+            raise ValueError("Nombre de base o tabla inválido")
+        self.ch, self.bd, self.lote, self.origen = clickhouse, bd_ch, lote, f"{bd_ch}.{tabla_origen}"
 
     def asegurar_tablas(self) -> None:
         self.ch.command(f"CREATE DATABASE IF NOT EXISTS {self.bd}")
         self.ch.command(_sin_comentarios(SQL_OUTBOX.read_text(encoding="utf-8")).format(bd=self.bd))
 
-    def procesar_lote(self) -> tuple[int, int, dict[str, int]]:
-        """Procesa un lote. Devuelve (procesados, errores, conteo por tipo)."""
-        import psycopg
+    def origen_existe(self) -> bool:
+        bd, tabla = self.origen.split(".")
+        return bool(self.ch.command(f"EXISTS TABLE {bd}.{tabla}"))
 
-        t = f"{self.esquema}.outbox"
-        with psycopg.connect(self.pg_url, autocommit=False) as conn:
-            with conn.transaction():
-                conn.execute("SET LOCAL lock_timeout = '5s'")
-                filas = conn.execute(
-                    f"""SELECT event_id, tipo_evento, entidad, entidad_id, payload, created_at
-                        FROM {t}
-                        WHERE estado IN ('PENDIENTE', 'ERROR') AND intentos < %s
-                        ORDER BY created_at
-                        LIMIT %s
-                        FOR UPDATE SKIP LOCKED""", (self.max_intentos, self.lote)).fetchall()
-                if not filas:
-                    return 0, 0, {}
-                buenas, malas, tipos = [], [], {}
-                for f in filas:
-                    try:
-                        buenas.append((f[0], fila_evento(*f)))
-                        tipos[f[1]] = tipos.get(f[1], 0) + 1
-                    except Exception as e:                      # evento malformado: no frena el lote
-                        malas.append((f[0], f"transformacion: {type(e).__name__}: {e}"[:500]))
-                if buenas:
-                    try:
-                        self.ch.insert(f"{self.bd}.raw_eventos_outbox", [b[1] for b in buenas], column_names=COLUMNAS_RAW)
-                    except Exception as e:                      # ClickHouse caído: todo el lote a ERROR
-                        malas += [(b[0], f"clickhouse: {type(e).__name__}: {str(e)[:300]}") for b in buenas]
-                        buenas = []
-                if buenas:
-                    conn.execute(f"""UPDATE {t} SET estado = 'PROCESADO', processed_at = now(),
-                                     intentos = intentos + 1, ultimo_error = NULL
-                                     WHERE event_id = ANY(%s)""", ([b[0] for b in buenas],))
-                for event_id, error in malas:
-                    conn.execute(f"""UPDATE {t} SET estado = 'ERROR', intentos = intentos + 1, ultimo_error = %s
-                                     WHERE event_id = %s""", (error, event_id))
-        return len(buenas), len(malas), tipos
+    def pendientes(self, limite: int) -> list[tuple]:
+        return self.ch.query(
+            f"""SELECT event_id, tipo_evento, entidad, entidad_id, payload, creado_en
+                FROM {self.origen} FINAL
+                WHERE event_id NOT IN (SELECT event_id FROM {self.bd}.raw_eventos_outbox)
+                ORDER BY creado_en, event_id
+                LIMIT {int(limite)}""").result_rows
 
-    def drenar(self, max_lotes: int = 1000) -> Resultado:
-        """Procesa lotes hasta vaciar la cola (o max_lotes)."""
+    def copiar(self, max_lotes: int = 1000) -> Resultado:
         self.asegurar_tablas()
         r = Resultado()
+        if not self.origen_existe():
+            log.warning("%s no existe todavía: el backend aún no ha corrido `npm run sync:events`", self.origen)
+            return r
+        vistos: set = set()
         for _ in range(max_lotes):
-            ok, err, tipos = self.procesar_lote()
-            if ok == 0 and err == 0:
+            filas = [f for f in self.pendientes(self.lote) if f[0] not in vistos]
+            if not filas:
                 break
+            buenas = []
+            for f in filas:
+                vistos.add(f[0])
+                try:
+                    buenas.append(fila_evento(*f))
+                    r.tipos[f[1]] = r.tipos.get(f[1], 0) + 1
+                except Exception as e:                       # evento malformado: no frena la pasada
+                    r.errores += 1
+                    log.warning("evento %s no transformable: %s: %s", f[0], type(e).__name__, e)
+            if buenas:
+                self.ch.insert(f"{self.bd}.raw_eventos_outbox", buenas, column_names=COLUMNAS_RAW)
             r.lotes += 1
-            r.procesados += ok
-            r.errores += err
-            for k, v in tipos.items():
-                r.tipos[k] = r.tipos.get(k, 0) + v
-            if ok == 0:          # solo errores: no insistir en este ciclo (se reintenta en el siguiente)
+            r.copiados += len(buenas)
+            if len(filas) < self.lote:
                 break
         return r
 
-    def estado_cola(self) -> dict[str, int]:
-        import psycopg
-
-        with psycopg.connect(self.pg_url) as conn:
-            filas = conn.execute(f"""SELECT estado, (intentos >= %s) AS agotado, count(*)
-                                     FROM {self.esquema}.outbox GROUP BY 1, 2""", (self.max_intentos,)).fetchall()
-        out: dict[str, int] = {}
-        for estado, agotado, n in filas:
-            clave = "ERROR_AGOTADO" if estado == "ERROR" and agotado else estado
-            out[clave] = out.get(clave, 0) + n
-        return out
+    def estado(self) -> dict[str, int]:
+        self.asegurar_tablas()
+        copiados = int(self.ch.command(f"SELECT count() FROM {self.bd}.raw_eventos_outbox FINAL"))
+        if not self.origen_existe():
+            return {"eventos_backend": 0, "eventos_minimizados": copiados, "pendientes": 0}
+        origen = int(self.ch.command(f"SELECT count() FROM {self.origen} FINAL"))
+        pendientes = int(self.ch.command(f"SELECT count() FROM {self.origen} FINAL WHERE event_id NOT IN "
+                                         f"(SELECT event_id FROM {self.bd}.raw_eventos_outbox)"))
+        return {"eventos_backend": origen, "eventos_minimizados": copiados, "pendientes": pendientes}
 
 
 def _sin_comentarios(sql: str) -> str:

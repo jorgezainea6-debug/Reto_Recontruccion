@@ -1,28 +1,25 @@
-"""Consumidor del outbox. Las pruebas con base de datos se omiten si no existe OUTBOX_TEST_DATABASE_URL
-(PostgreSQL local; se crea y borra un esquema temporal con la misma tabla outbox del backend)."""
+"""Lector de eventos del backend (eventos_outbox → raw_eventos_outbox minimizado).
+
+Las pruebas con ClickHouse usan el servidor local (docker compose --profile analitica) y una base temporal;
+se omiten si no responde. Variables: CLICKHOUSE_TEST_HOST/PORT/USER/PASSWORD (por defecto localhost:8123,
+default, CLICKHOUSE_PASSWORD)."""
 
 import json
 import os
-import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from escudo.integracion.outbox import COLUMNAS_RAW, ConsumidorOutbox, fila_evento, huella, minimizar
+from escudo.integracion.outbox import COLUMNAS_RAW, LectorEventosOutbox, fila_evento, huella, minimizar
 
-URL = os.getenv("OUTBOX_TEST_DATABASE_URL")
-ESQUEMA = "outbox_prueba"
-DDL = f"""
-CREATE SCHEMA IF NOT EXISTS {ESQUEMA};
-CREATE TABLE {ESQUEMA}.outbox (
-  event_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tipo_evento text NOT NULL, entidad text NOT NULL, entidad_id uuid NOT NULL, payload jsonb NOT NULL,
-  estado text NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE','PROCESADO','ERROR')),
-  intentos integer NOT NULL DEFAULT 0 CHECK (intentos >= 0), ultimo_error text,
-  created_at timestamptz NOT NULL DEFAULT now(), processed_at timestamptz,
-  CHECK ((estado = 'PROCESADO') = (processed_at IS NOT NULL)));
-"""
+BD = "outbox_prueba"
+# Copia del DDL del backend (database/clickhouse/eventos_outbox.sql, rama Backper1), con base explícita.
+DDL_BACKEND = f"""CREATE TABLE IF NOT EXISTS {BD}.eventos_outbox (
+  event_id UUID, tipo_evento LowCardinality(String), entidad LowCardinality(String), entidad_id UUID,
+  emergencia_id Nullable(UUID), payload String, creado_en DateTime64(3, 'UTC'),
+  recibido_en DateTime64(3, 'UTC') DEFAULT now64(3)
+) ENGINE = ReplacingMergeTree(recibido_en) ORDER BY event_id"""
 
 
 # ------------------------------------------------------------------ unitarias
@@ -46,77 +43,69 @@ def test_fila_evento():
 
 def test_nombres_validados():
     with pytest.raises(ValueError):
-        ConsumidorOutbox("postgresql://x", None, esquema_pg="escudo; DROP TABLE x")
+        LectorEventosOutbox(None, bd_ch="escudo; DROP TABLE x")
+    with pytest.raises(ValueError):
+        LectorEventosOutbox(None, tabla_origen="x UNION SELECT 1")
 
 
-# ------------------------------------------------------------------ con PostgreSQL
-class ClickHouseFalso:
-    def __init__(self, falla=False):
-        self.filas, self.falla, self.lock = [], falla, threading.Lock()
-
-    def command(self, *_):
-        pass
-
-    def insert(self, tabla, filas, column_names):
-        if self.falla:
-            raise ConnectionError("ClickHouse no disponible")
-        with self.lock:
-            self.filas += filas
-
-
+# ------------------------------------------------------------------ con ClickHouse local
 @pytest.fixture
-def pg():
-    if not URL:
-        pytest.skip("OUTBOX_TEST_DATABASE_URL no configurada")
-    import psycopg
-    with psycopg.connect(URL, autocommit=True) as c:
-        c.execute(f"DROP SCHEMA IF EXISTS {ESQUEMA} CASCADE")
-        c.execute(DDL)
-    yield URL
-    with psycopg.connect(URL, autocommit=True) as c:
-        c.execute(f"DROP SCHEMA IF EXISTS {ESQUEMA} CASCADE")
+def ch():
+    clickhouse_connect = pytest.importorskip("clickhouse_connect")
+    try:
+        c = clickhouse_connect.get_client(
+            host=os.getenv("CLICKHOUSE_TEST_HOST", "localhost"), port=int(os.getenv("CLICKHOUSE_TEST_PORT", "8123")),
+            username=os.getenv("CLICKHOUSE_TEST_USER", "default"),
+            password=os.getenv("CLICKHOUSE_TEST_PASSWORD", os.getenv("CLICKHOUSE_PASSWORD", "escudo_local")))
+        c.command("SELECT 1")
+    except Exception as e:  # noqa: BLE001
+        pytest.skip(f"ClickHouse local no disponible: {e}")
+    c.command(f"DROP DATABASE IF EXISTS {BD}")
+    c.command(f"CREATE DATABASE {BD}")
+    c.command(DDL_BACKEND)
+    yield c
+    c.command(f"DROP DATABASE IF EXISTS {BD}")
 
 
-def sembrar(url, n):
-    import psycopg
-    with psycopg.connect(url, autocommit=True) as c:
-        c.execute(f"""INSERT INTO {ESQUEMA}.outbox (tipo_evento, entidad, entidad_id, payload)
-                      SELECT 'SOLICITUD_EVALUADA', 'operaciones', gen_random_uuid(),
-                             jsonb_build_object('version', 1, 'es_demo', true, 'usuario_id', 'u', 'i', g)
-                      FROM generate_series(1, %s) g""", (n,))
+def evento(i: int, payload: dict | str | None = None) -> list:
+    t0 = datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc)
+    p = payload if payload is not None else {"version": 1, "es_demo": True, "emergencia_id": str(uuid.UUID(int=1)),
+                                             "usuario_id": f"usuario-{i}", "justificacion": "texto libre",
+                                             "monto_total": "1000.00"}
+    return [uuid.UUID(int=1000 + i), "SOLICITUD_EVALUADA", "solicitudes", uuid.UUID(int=2000 + i), uuid.UUID(int=1),
+            p if isinstance(p, str) else json.dumps(p), t0 + timedelta(seconds=i)]
 
 
-def estados(url):
-    import psycopg
-    with psycopg.connect(url) as c:
-        return dict(c.execute(f"SELECT estado || ':' || intentos, count(*) FROM {ESQUEMA}.outbox GROUP BY 1").fetchall())
+def insertar(ch, filas):
+    ch.insert(f"{BD}.eventos_outbox", filas,
+              column_names=["event_id", "tipo_evento", "entidad", "entidad_id", "emergencia_id", "payload", "creado_en"])
 
 
-def test_procesa_y_marca(pg):
-    sembrar(pg, 120)
-    ch = ClickHouseFalso()
-    r = ConsumidorOutbox(pg, ch, ESQUEMA, lote=50).drenar()
-    assert r.procesados == 120 and r.errores == 0 and r.lotes == 3
-    assert estados(pg) == {"PROCESADO:1": 120} and len(ch.filas) == 120
+def test_sin_tabla_del_backend_no_falla(ch):
+    ch.command(f"DROP TABLE {BD}.eventos_outbox")
+    lector = LectorEventosOutbox(ch, BD)
+    assert lector.copiar().copiados == 0
+    assert lector.estado() == {"eventos_backend": 0, "eventos_minimizados": 0, "pendientes": 0}
 
 
-def test_clickhouse_caido_reintenta_hasta_el_limite(pg):
-    sembrar(pg, 10)
-    c = ConsumidorOutbox(pg, ClickHouseFalso(falla=True), ESQUEMA, max_intentos=2)
-    assert c.drenar().errores == 10 and estados(pg) == {"ERROR:1": 10}
-    c.drenar()
-    assert estados(pg) == {"ERROR:2": 10} and c.estado_cola() == {"ERROR_AGOTADO": 10}
-    assert c.drenar().errores == 0                                  # agotados: ya no se toman
-    ok = ConsumidorOutbox(pg, ClickHouseFalso(), ESQUEMA, max_intentos=5)   # se recupera al subir el límite
-    assert ok.drenar().procesados == 10 and estados(pg) == {"PROCESADO:3": 10}
+def test_copia_minimizada_e_idempotente(ch):
+    insertar(ch, [evento(i) for i in range(25)])
+    insertar(ch, [evento(3), evento(4)])                       # el backend reentrega (al menos una vez)
+    lector = LectorEventosOutbox(ch, BD, lote=10)
+    r = lector.copiar()
+    assert (r.copiados, r.errores, r.tipos) == (25, 0, {"SOLICITUD_EVALUADA": 25}) and r.lotes == 3
+    assert lector.copiar().copiados == 0                       # segunda pasada: nada nuevo
+    assert lector.estado() == {"eventos_backend": 25, "eventos_minimizados": 25, "pendientes": 0}
+    filas = ch.query(f"SELECT usuario_huella, payload FROM {BD}.raw_eventos_outbox FINAL").result_rows
+    assert len(filas) == 25
+    for usuario_huella, payload in filas:
+        p = json.loads(payload)
+        assert "usuario_id" not in p and "justificacion" not in p and len(usuario_huella) == 64
+    insertar(ch, [evento(30)])                                 # llega un evento nuevo
+    assert lector.copiar().copiados == 1
 
 
-def test_dos_consumidores_concurrentes_sin_duplicar(pg):
-    sembrar(pg, 1000)
-    ch = ClickHouseFalso()
-    hilos = [threading.Thread(target=ConsumidorOutbox(pg, ch, ESQUEMA, lote=40).drenar) for _ in range(3)]
-    [h.start() for h in hilos]
-    [h.join() for h in hilos]
-    ids = [f[0] for f in ch.filas]
-    assert len(ids) == 1000 and len(set(ids)) == 1000             # cada evento una sola vez
-    assert estados(pg) == {"PROCESADO:1": 1000}
+def test_evento_malformado_no_detiene_la_pasada(ch):
+    insertar(ch, [evento(0), evento(1, payload="{no es json"), evento(2)])
+    r = LectorEventosOutbox(ch, BD).copiar()
+    assert (r.copiados, r.errores) == (2, 1)

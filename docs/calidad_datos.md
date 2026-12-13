@@ -1,6 +1,6 @@
 # Reporte de calidad de datos
 
-_Generado automáticamente por `python -m scripts.ingenieria_datos` el 2026-12-12._
+_Generado automáticamente por `python -m scripts.ingenieria_datos` el 2026-12-13._
 Montos en pesos colombianos (COP). Precios reales en pesos constantes de **2026-11**
 (IPC BanRep base dic/2018 = 100; alimentos con IPC de alimentos).
 

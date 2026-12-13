@@ -1,6 +1,7 @@
 """Carga ClickHouse con las tres capas de la guía (Persona 2):
 
-  raw_*        registros originales tal como se descargaron (JSON por fila) — trazabilidad
+  raw_*        registros originales (JSON por fila) — trazabilidad; SIN datos de personas naturales
+               (representantes, supervisores, ordenadores, contacto, banca: escudo/datos/privacidad.py)
   processed_*  tablas limpias y variables (data/processed/limpio, data/referencia)
   results_*    salidas de los modelos: evaluaciones, scores, alertas y métricas
 
@@ -27,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from escudo.config import DIR_DATOS_PROC, DIR_DATOS_RAW, RAIZ
+from escudo.datos.privacidad import es_personal, minimizar_json, minimizar_registro
 
 LIMPIO = DIR_DATOS_PROC / "limpio"
 REF = RAIZ / "data" / "referencia"
@@ -45,7 +47,8 @@ def _raw_jsonl(*rutas: Path, clave: str | None = "id") -> pd.DataFrame:
         for linea in ruta.open(encoding="utf-8"):
             r = json.loads(linea)
             ident = str(r.get(clave)) if clave and r.get(clave) is not None else hashlib.sha1(linea.encode()).hexdigest()
-            filas.append({"id_registro": ident, "archivo": ruta.name, "registro": linea.strip()})
+            filas.append({"id_registro": ident, "archivo": ruta.name,
+                          "registro": json.dumps(minimizar_registro(r), ensure_ascii=False)})
     return pd.DataFrame(filas, columns=["id_registro", "archivo", "registro"])
 
 
@@ -55,6 +58,7 @@ def _raw_csv(*rutas: Path) -> pd.DataFrame:
         if not ruta.exists():
             continue
         d = pd.read_csv(ruta, dtype=str)
+        d = d[[c for c in d.columns if not es_personal(c)]]
         registros = d.apply(lambda r: r.dropna().to_json(force_ascii=False), axis=1)
         partes.append(pd.DataFrame({"id_registro": registros.map(lambda s: hashlib.sha1(s.encode()).hexdigest()),
                                     "archivo": ruta.name, "registro": registros}))
@@ -62,7 +66,7 @@ def _raw_csv(*rutas: Path) -> pd.DataFrame:
 
 
 def _raw_rues() -> pd.DataFrame:
-    filas = [{"id_registro": f.stem, "archivo": f.name, "registro": f.read_text(encoding="utf-8")}
+    filas = [{"id_registro": f.stem, "archivo": f.name, "registro": minimizar_json(f.read_text(encoding="utf-8"))}
              for f in sorted((DIR_DATOS_RAW / "croma" / "rues").glob("*.json"))]
     return pd.DataFrame(filas, columns=["id_registro", "archivo", "registro"])
 
