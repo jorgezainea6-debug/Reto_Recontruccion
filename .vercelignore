@@ -10,3 +10,6 @@ modelos_entrenados
 scripts
 sql
 docker-compose.yml
+# Seed y verificación se ejecutan a mano desde local; importan scripts/db, que no se sube
+database/seed.ts
+database/verify.ts
