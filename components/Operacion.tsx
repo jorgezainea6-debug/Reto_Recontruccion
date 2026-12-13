@@ -16,6 +16,7 @@ const TONOS: Record<string, keyof typeof SEMAFORO> = {
   ELEGIBLE: "verde", ASIGNADA: "verde", VIGENTE: "verde", VALIDADA: "verde", VALIDADO: "verde", HABILITADO: "verde",
   CONFIRMADO: "verde", PAGADA: "verde", CUBIERTA: "verde", NORMAL: "verde", BAJO: "verde", APROBAR: "verde",
   HABILITADA: "verde", CERRADA: "gris", REGISTRABLE: "verde", CUMPLE: "verde", EVALUADOS: "verde",
+  ABIERTO: "verde", VALIDA: "verde", LLENO: "amarillo", EXCEDIDO: "rojo", RESERVADO: "gris", INACTIVO: "gris",
   REVISION: "amarillo", PENDIENTE: "amarillo", PROMETIDO: "amarillo", VERIFICADO: "amarillo", ABIERTA: "amarillo",
   EN_REVISION: "amarillo", PARCIAL: "amarillo", AVISO: "amarillo", ATIPICO: "amarillo", INSUFICIENTE: "amarillo",
   PENDIENTE_PAGO: "amarillo", PENDIENTE_ENTREGA: "amarillo", PENDIENTE_FACTURA: "amarillo", SIMULADOS: "amarillo",
