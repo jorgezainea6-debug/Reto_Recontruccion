@@ -1,6 +1,14 @@
 # Despliegue en Vercel · preparación del Preview
 
-> **Estado al 13/12/2026:** las ramas `Backper1` e `integracion/escudo-final` están publicadas en GitHub. **No se ha ejecutado nada en Vercel**: no hay proyecto, variables ni despliegue. Lo verificado es local.
+> **Estado al 13/12/2026:** las ramas `Backper1` e `integracion/escudo-final` están publicadas en GitHub.
+>
+> **Vercel (actualización):**
+>
+> - Persona 3 conectó el repositorio a Vercel; el proyecto se llama `reto-recontruccion`.
+> - Vercel desplegó en producción `main` (`67c6276`, la plantilla base, sin el backend integrado). Por eso `/api/health` responde 404 en la URL de producción.
+> - `integracion/escudo-final` no tenía despliegue porque se publicó antes de la conexión; este commit dispara su Preview.
+> - El Preview necesita variables **solo de Preview** (sección «Variables de entorno»). Sin ellas compila, pero las rutas con base de datos fallan en ejecución.
+> - Producción no se modifica desde esta rama.
 >
 > La creación del proyecto, las variables, el despliegue, los cron jobs y los servicios de pago requieren autorización explícita: el push ya se hizo con autorización. Las migraciones se aplican a mano y nunca durante el build.
 
