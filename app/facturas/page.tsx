@@ -157,6 +157,106 @@ function Extraccion() {
   );
 }
 
+// Comparación factura ↔ asignación con la vista previa del servidor (POST /api/facturas/evaluar: no escribe).
+// El resultado y los motivos vienen del backend; las diferencias numéricas son solo de presentación.
+type Previa = { estado: string; motivos: string[]; observaciones: string[]; criterios_duplicidad: string[]; monto_total: string;
+  precio_aprobado: string; validacion_dian: { resultado?: string; origen?: string } | null };
+const MOTIVO: Record<string, string> = {
+  ASIGNACION_NO_VIGENTE: "La asignación no está vigente.",
+  PROVEEDOR_NO_AUTORIZADO: "El proveedor no está validado o tiene una inhabilidad confirmada.",
+  NIT_EMISOR_DISTINTO: "El NIT emisor no coincide con el proveedor de la asignación.",
+  PRODUCTO_DISTINTO: "El producto facturado no es el de la asignación.",
+  FECHA_INVALIDA: "La fecha de la factura está fuera del periodo de la asignación.",
+  MONTO_INVALIDO: "El total (cantidad × precio unitario) no es válido.",
+  CANTIDAD_EXCEDIDA: "Con las facturas previas, la cantidad supera la autorizada.",
+  MONTO_EXCEDIDO: "Con las facturas previas, el monto supera el valor vigente de la asignación.",
+  DIAN_NO_ENCONTRADA: "La DIAN simulada no encuentra la factura.",
+  DIAN_DATOS_INCONSISTENTES: "Los datos no coinciden con la DIAN simulada.",
+  PRECIO_DIFERENTE: "El precio unitario difiere del aprobado: se registra, pero queda en revisión humana y no habilita pago.",
+  DIAN_NO_DISPONIBLE: "La validación DIAN simulada no respondió: queda en revisión.",
+};
+const RESULTADO: Record<string, string> = {
+  REGISTRABLE: "Cumple las reglas: puede registrarse (queda pendiente de validación por otro usuario).",
+  REVISION: "Puede registrarse, pero quedará en revisión humana por las observaciones.",
+  BLOQUEADA: "No puede registrarse: incumple restricciones obligatorias.",
+  DUPLICADA: "No puede registrarse: coincide con una factura ya registrada.",
+};
+
+function CompararAsignacion({ emergencia, vigentes }: { emergencia: string; vigentes: Conciliacion[] }) {
+  const [previa, setPrevia] = useState<{ r: Previa; asignacion: Conciliacion; cantidad: string; precio: string }>();
+  const [error, setError] = useState<ApiError>();
+  const [cargando, setCargando] = useState(false);
+  async function comparar(e: MouseEvent<HTMLButtonElement>) {
+    const form = e.currentTarget.form;
+    setError(undefined); setPrevia(undefined);
+    if (!form) return;
+    const fd = new FormData(form);
+    const asignacion = vigentes.find(a => a.asignacion_id === campo(fd, "asignacion_id"));
+    const archivo = fd.get("soporte") as File | null;
+    const faltan = [!asignacion && "asignación", !campo(fd, "nit_emisor") && "NIT emisor", !campo(fd, "numero") && "número",
+      !campo(fd, "cufe") && "CUFE", !campo(fd, "fecha_factura") && "fecha", !campo(fd, "cantidad") && "cantidad",
+      !campo(fd, "precio_unitario") && "precio unitario", !archivo?.size && "soporte"].filter(Boolean);
+    if (faltan.length || !asignacion || !archivo) { setError(new ApiError(0, "FALTAN_DATOS", `Completa antes de comparar: ${faltan.join(", ")}.`)); return; }
+    setCargando(true);
+    try {
+      const r = await api<Previa>("/facturas/evaluar", { emergencia_id: emergencia, asignacion_id: asignacion.asignacion_id,
+        nit_emisor: campo(fd, "nit_emisor"), numero: campo(fd, "numero"), cufe: campo(fd, "cufe"), producto_id: asignacion.producto_id,
+        cantidad: campo(fd, "cantidad"), precio_unitario: campo(fd, "precio_unitario"), fecha_factura: campo(fd, "fecha_factura"),
+        soporte: await soporte(archivo) });
+      setPrevia({ r, asignacion, cantidad: campo(fd, "cantidad"), precio: campo(fd, "precio_unitario") });
+    } catch (err) { setError(err as ApiError); } finally { setCargando(false); }
+  }
+  const dif = (a: string, b: string) => { const d = Number(b) - Number(a); return Number.isFinite(d) ? (d > 0 ? "+" : "") + numero(d.toFixed(2)) : "—"; };
+  const marca = (claves: string[]) => {
+    const m = previa?.r.motivos.find(x => claves.includes(x)); if (m) return { estado: "BLOQUEADA", texto: MOTIVO[m] };
+    const o = previa?.r.observaciones.find(x => claves.includes(x)); if (o) return { estado: "REVISION", texto: MOTIVO[o] };
+    return { estado: "CUMPLE", texto: "" };
+  };
+  const filas = previa ? [
+    { campo: "Cantidad", autorizado: numero(previa.asignacion.cantidad_autorizada), facturado: numero(previa.cantidad),
+      diferencia: dif(previa.asignacion.cantidad_autorizada, previa.cantidad), ...marca(["CANTIDAD_EXCEDIDA"]) },
+    { campo: "Precio unitario", autorizado: cop(previa.r.precio_aprobado), facturado: cop(previa.precio),
+      diferencia: dif(previa.r.precio_aprobado, previa.precio), ...marca(["PRECIO_DIFERENTE"]) },
+    { campo: "Monto total", autorizado: cop(previa.asignacion.monto_asignado_vigente), facturado: cop(previa.r.monto_total),
+      diferencia: dif(previa.asignacion.monto_asignado_vigente, previa.r.monto_total), ...marca(["MONTO_EXCEDIDO", "MONTO_INVALIDO"]) },
+  ] : [];
+  const otros = previa ? [...previa.r.motivos, ...previa.r.observaciones].filter(x => !["CANTIDAD_EXCEDIDA", "PRECIO_DIFERENTE", "MONTO_EXCEDIDO", "MONTO_INVALIDO"].includes(x)) : [];
+
+  return (
+    <div className="rounded-lg border border-borde p-3 sm:col-span-2 xl:col-span-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Boton type="button" enviando={cargando} onClick={comparar}>Comparar con la asignación (no registra)</Boton>
+        <span className="text-xs text-texto-2">Vista previa del servidor: aplica las mismas reglas del registro sin guardar nada.</span>
+      </div>
+      <div className="mt-2"><ErrorApi error={error} /></div>
+      {previa && <div className="mt-3 text-sm">
+        <p className="mb-2 flex flex-wrap items-center gap-2"><Estado valor={previa.r.estado} /> <span>{RESULTADO[previa.r.estado] ?? ""}</span></p>
+        <table className="w-full text-left text-xs">
+          <thead><tr className="text-texto-2"><th className="py-1">Campo</th><th className="text-right">Autorizado</th><th className="text-right">Facturado</th>
+            <th className="text-right">Diferencia</th><th className="pl-3">Resultado</th></tr></thead>
+          <tbody>{filas.map(f => (
+            <tr key={f.campo} className="border-t border-borde align-top">
+              <td className="py-1">{f.campo}</td><td className="text-right tabular-nums">{f.autorizado}</td>
+              <td className="text-right tabular-nums">{f.facturado}</td><td className="text-right tabular-nums">{f.diferencia}</td>
+              <td className="pl-3"><Estado valor={f.estado} />{f.texto && <span className="block text-texto-2">{f.texto}</span>}</td>
+            </tr>))}
+          </tbody>
+        </table>
+        <p className="mt-1 text-[11px] text-texto-3">La cantidad y el monto se comparan además con las facturas previas de la asignación; el resultado es el del servidor.</p>
+        {otros.length > 0 && <ul className="mt-2 space-y-1">{otros.map(m => (
+          <li key={m} className="flex flex-wrap items-center gap-2"><Estado valor={previa.r.motivos.includes(m) ? "BLOQUEADA" : "REVISION"} />
+            <span>{MOTIVO[m] ?? m}</span></li>))}</ul>}
+        {previa.r.criterios_duplicidad.length > 0 && <p className="mt-2 text-red-900">Duplicidad detectada por: <b>{previa.r.criterios_duplicidad.join(", ")}</b> (CUFE, emisor + número o huella del archivo).</p>}
+        <div className="mt-2 grid gap-1 text-xs text-texto-2 sm:grid-cols-2">
+          <p><b>Restricciones obligatorias</b> (bloquean): vigencia, proveedor, NIT, producto, fecha, cantidad, monto, duplicidad y DIAN.</p>
+          <p><b>Observaciones</b> (revisión humana, no bloquean): precio distinto del aprobado o DIAN no disponible. No son prueba de fraude.</p>
+        </div>
+        <p className="mt-1 text-xs text-texto-3">DIAN simulada: {previa.r.validacion_dian?.resultado ?? "—"}. La comparación con precios históricos (Modelo 1) se hace en la solicitud; ver «Laboratorio».</p>
+      </div>}
+    </div>
+  );
+}
+
 function Decidir({ ruta, cuerpo, recargar }: { ruta: string; cuerpo: Record<string, unknown>; recargar: () => void }) {
   const op = useOperacion<unknown>();
   const decidir = async (decision: string) => {
@@ -204,6 +304,7 @@ function Facturas({ emergencia, facturas, asignaciones, cargando, error, recarga
           <label className="text-sm font-medium">Precio unitario<input name="precio_unitario" required inputMode="decimal" className={entrada} /></label>
           <Archivo nombre="soporte" />
           <Extraccion />
+          <CompararAsignacion emergencia={emergencia} vigentes={vigentes} />
           <label className="text-sm font-medium sm:col-span-2 xl:col-span-3">Justificación<input name="justificacion" required minLength={3} className={entrada} /></label>
         </Formulario>
       )}
