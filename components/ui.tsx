@@ -29,12 +29,30 @@ export function Tarjeta({ titulo, children }: { titulo?: string; children: React
 
 /** Marca obligatoria para datos sintéticos y verificaciones simuladas. */
 export function Badge({ tipo, children }: { tipo: "sintetico" | "simulado"; children?: ReactNode }) {
-  const estilos = tipo === "sintetico" ? "bg-purple-700" : "bg-amber-900";
+  const estilos = tipo === "sintetico" ? "bg-institucional" : "bg-amber-900";
   const texto = children ?? (tipo === "sintetico" ? "DATO SINTÉTICO" : "VERIFICACIÓN SIMULADA · NO OFICIAL");
   return (
     <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ${estilos}`}>
       {texto}
     </span>
+  );
+}
+
+/** Identifica el origen de la vista; un fallback nunca se presenta como dato real. */
+export function FuenteDatos({ esDemo, haySinteticos, error }: { esDemo: boolean; haySinteticos?: boolean; error?: string }) {
+  return (
+    <div className={`mb-5 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+      esDemo ? "border-amber-200 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-950"
+    }`}>
+      {esDemo ? <Badge tipo="sintetico">MODO DEMO · DATOS FICTICIOS</Badge> : <span className="font-semibold">Datos recibidos desde la API</span>}
+      {!esDemo && haySinteticos && <Badge tipo="sintetico">Incluye registros sintéticos</Badge>}
+      {error && (
+        <details className="text-xs">
+          <summary className="cursor-pointer font-medium">Estado de conexión</summary>
+          <p className="mt-1 max-w-xl break-words">{error}</p>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -78,10 +96,7 @@ export function Aviso({ error, cargando }: { error?: string; cargando?: boolean 
     <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <p className="font-semibold">No se pudo consultar la API</p>
       <p>{error}</p>
-      <p className="mt-1 text-amber-800">
-        En local: <code>docker compose up -d</code> y <code>npm run dev</code>. En Vercel: revisa{" "}
-        <code>DATABASE_URL</code> en las variables del proyecto.
-      </p>
+      <p className="mt-1 text-amber-800">La información de demostración, si aparece, es ficticia y no representa cambios guardados.</p>
     </div>
   );
 }

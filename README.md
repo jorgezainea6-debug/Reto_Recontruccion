@@ -1,5 +1,14 @@
 # 🛡️ ESCUDO RECONSTRUCCIÓN
 
+> **Estado final del proyecto:** [ESTADO_FINAL_PROYECTO.md](docs/ESTADO_FINAL_PROYECTO.md) · [plan de entrega](docs/PLAN_ENTREGA_FINAL.md) · [cierre de Persona 1](docs/CIERRE_PERSONA_1.md) · [entregables de Persona 2](docs/ENTREGABLES_PERSONA_2.md) · [entregables de Persona 3](docs/ENTREGABLES_PERSONA_3.md).
+>
+> **Fase D · integración final:** [estado y procedencia](docs/INTEGRACION_FINAL.md) · [guía de demostración](docs/GUIA_DEMO.md) · [despliegue en Vercel](docs/DESPLIEGUE_VERCEL.md) · [API](docs/API.md). Estado de cierre: integración publicada en la rama `integracion/escudo-final` (sin merge a `main`), Vitest 134/134, build correcto, modelos v0.2.0 REAL en local, ClickHouse **no configurado** y **sin despliegue**. La plataforma integrada usa Next.js (`src/server`, `/api/*`) como única fuente de decisiones financieras. FastAPI (`/api/py/*`) solo aporta señales de los modelos. Las secciones de FastAPI y Docker más abajo describen el modelo anterior y no son el camino de despliegue de la Fase D.
+>
+> **¿Llegas nuevo al backend?** Empieza por la [guía del equipo de las fases A y B](docs/GUIA_EQUIPO_FASES_A_B.md) y sigue con la [guía de la Fase C](docs/GUIA_EQUIPO_FASE_C.md). El [historial del backend](docs/HISTORIAL_BACKEND.md) registra qué se hizo, ejecutó y verificó en cada entrega.
+>
+> **Backend de las fases A y B en TypeScript** · Consulta la [configuración de Neon y los contratos de integración](docs/CONTRATOS_INTEGRACION.md) y el [modelo relacional](docs/MODELO_DATOS.md).
+> Los comandos `npm run db:*` usan el esquema `escudo` y `.env.local`. Las instrucciones de FastAPI y Docker de este README corresponden al modelo anterior en `public`.
+
 Plataforma GovTech de **control preventivo** para la gestión, protección, distribución y trazabilidad
 de recursos destinados a emergencias y reconstrucción en Colombia.
 

@@ -1,9 +1,9 @@
 # --- Node / Next.js ---
-/node_modules
-/.next/
+node_modules/
+.next/
 /out/
 /build
-/coverage
+coverage/
 *.tsbuildinfo
 next-env.d.ts
 npm-debug.log*
@@ -20,8 +20,7 @@ venv/
 *.egg-info/
 
 # --- Secretos ---
-.env
-.env*.local
+.env*
 !.env.example
 *.pem
 

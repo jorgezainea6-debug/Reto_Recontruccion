@@ -46,8 +46,8 @@ export default function Grafico({ data, layout, alto = 320 }: { data: Data[]; la
 }
 
 /** Colores de datos (validados para daltonismo: ver skill dataviz). */
-export const SERIES = ["#2a78d6", "#eb6834"];
-export const ESTADOS = { ELEGIBLE: "#0ca30c", REVISION: "#fab219", BLOQUEADA: "#d03b3b" } as const;
+export const SERIES = ["#0d9488", "#e2a62b"];
+export const ESTADOS = { ELEGIBLE: "#0d9488", REVISION: "#d89a25", BLOQUEADA: "#c2413a" } as const;
 export const SECUENCIAL_AZUL: [number, string][] = [
-  [0, "#cde2fb"], [0.5, "#3987e5"], [1, "#0d366b"],
+  [0, "#bce8e2"], [0.5, "#0d9488"], [1, "#153d46"],
 ];

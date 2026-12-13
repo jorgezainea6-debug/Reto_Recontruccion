@@ -1,16 +1,250 @@
-import { EnConstruccion, Encabezado } from "@/components/ui";
+"use client";
 
-export default function Facturas() {
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Boton, Cargando, Confirmado, ErrorApi, Estado, Sintetico, TablaApi, entrada } from "@/components/Operacion";
+import { ConSesion, useSesion } from "@/components/Sesion";
+import { Encabezado, Tarjeta } from "@/components/ui";
+import { api, ApiError, cop, numero, soporte, useConsulta, useOperacion } from "@/lib/escudo";
+
+type Conciliacion = { asignacion_id: string; codigo: string; producto_id: string; estado_asignacion: string; monto_asignado_vigente: string;
+  cantidad_autorizada: string; monto_facturado: string; monto_facturado_validado: string; monto_recibido_validado: string;
+  monto_pagado: string; monto_habilitado_pago: string; respaldo_suficiente: boolean; estado_conciliacion: string;
+  facturas: { id: string; numero: string; estado: string }[] };
+type Factura = { id: string; asignacion_id: string; numero: string; nit_emisor: string | null; cantidad: string; precio_unitario: string;
+  monto_total: string; estado: string; producto_id: string | null; validacion_dian: { resultado?: string; origen?: string } | null;
+  documento_id: string | null; soporte: string; usuario_registro_id: string | null; observaciones: unknown[] };
+type Recibido = { id: string; factura_id: string; numero_constancia: string; cantidad_recibida: string; fecha_recibido: string;
+  municipio_id: string; estado: string; documento_id: string | null; soporte: string };
+type Pago = { id: string; factura_id: string; monto: string; fecha_pago: string; estado: string; referencia: string; es_simulado: boolean };
+
+const PESTANAS = ["Conciliación", "Facturas", "Recibidos", "Pagos"] as const;
+
+export default function Documental() {
+  const [pestana, setPestana] = useState<(typeof PESTANAS)[number]>("Conciliación");
   return (
     <>
-      <Encabezado titulo="Facturas y Recibidos" subtitulo="Conciliación factura ↔ asignación ↔ recibido antes del pago" />
-      <EnConstruccion responsable="Persona 1" pendientes={[
-        "Carga de PDF/XML/imagen + hash SHA-256 (duplicados por contenido)",
-        "Registro de CUFE (UNIQUE en BD ⇒ duplicados por CUFE)",
-        "Constancia de recibido y comparación cantidad facturada vs. recibida",
-        "Habilitar / bloquear pago simulado",
-        "Nota Vercel: el cuerpo de una petición a la función tiene límite (~4,5 MB); guardar archivos en Vercel Blob o calcular el hash en el navegador",
+      <Encabezado titulo="Facturas, recibidos y pagos" subtitulo="Conciliación factura ↔ asignación ↔ recibido antes del pago simulado" />
+      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-texto-2"><Sintetico />
+        DIAN y pagos son <b>simulados</b>: no hay consulta oficial ni movimiento de dinero. Los soportes se guardan con su huella SHA-256.</p>
+      <div role="tablist" className="mb-4 flex flex-wrap gap-2">
+        {PESTANAS.map(p => <button key={p} role="tab" aria-selected={p === pestana} onClick={() => setPestana(p)}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${p === pestana ? "bg-institucional text-white" : "border border-borde text-texto-2 hover:bg-superficie-2"}`}>{p}</button>)}
+      </div>
+      <ConSesion>{({ emergencia }) => <Panel emergencia={emergencia.id} pestana={pestana} />}</ConSesion>
+    </>
+  );
+}
+
+function Panel({ emergencia, pestana }: { emergencia: string; pestana: string }) {
+  const q = `?emergencia_id=${emergencia}&limite=100`;
+  const c = useConsulta<Conciliacion[]>(`/conciliacion${q}`);
+  const f = useConsulta<Factura[]>(`/facturas${q}`);
+  const r = useConsulta<Recibido[]>(`/recibidos${q}`);
+  const p = useConsulta<Pago[]>(`/pagos${q}`);
+  const recargar = () => { c.recargar(); f.recargar(); r.recargar(); p.recargar(); };
+  if (pestana === "Conciliación") return <Conciliar c={c.datos} cargando={c.cargando} error={c.error} />;
+  if (pestana === "Facturas") return <Facturas emergencia={emergencia} facturas={f.datos ?? []} asignaciones={c.datos ?? []} cargando={f.cargando} error={f.error} recargar={recargar} />;
+  if (pestana === "Recibidos") return <Recibidos emergencia={emergencia} recibidos={r.datos ?? []} facturas={f.datos ?? []} cargando={r.cargando} error={r.error} recargar={recargar} />;
+  return <Pagos emergencia={emergencia} pagos={p.datos ?? []} facturas={f.datos ?? []} cargando={p.cargando} error={p.error} recargar={recargar} />;
+}
+
+function Conciliar({ c, cargando, error }: { c?: Conciliacion[]; cargando: boolean; error?: ApiError }) {
+  return (
+    <Tarjeta titulo="Conciliación por asignación">
+      <Cargando cargando={cargando} error={error} />
+      <TablaApi filas={c ?? []} clave={x => x.asignacion_id} columnas={[
+        { titulo: "Asignación", celda: x => <code className="text-xs">{x.codigo.slice(0, 18)}</code> },
+        { titulo: "Vigente", celda: x => cop(x.monto_asignado_vigente), derecha: true },
+        { titulo: "Facturado validado", celda: x => cop(x.monto_facturado_validado), derecha: true },
+        { titulo: "Recibido validado", celda: x => cop(x.monto_recibido_validado), derecha: true },
+        { titulo: "Pagado", celda: x => cop(x.monto_pagado), derecha: true },
+        { titulo: "Habilitado para pago", celda: x => <b>{cop(x.monto_habilitado_pago)}</b>, derecha: true },
+        { titulo: "Respaldo", celda: x => x.respaldo_suficiente ? "Suficiente" : <span className="text-red-800">Insuficiente</span> },
+        { titulo: "Estado", celda: x => <Estado valor={x.estado_conciliacion} /> },
       ]} />
+      <p className="mt-2 text-xs text-texto-3">Habilitado = mín(facturado validado, recibido valorizado) − pagado, solo si la asignación está vigente, sin alertas que bloqueen pago y con respaldo financiero.</p>
+    </Tarjeta>
+  );
+}
+
+function Archivo({ nombre }: { nombre: string }) {
+  return <label className="text-sm font-medium">Soporte (PDF, PNG, JPEG o XML; máx. 2 MB)<input name={nombre} type="file" required accept=".pdf,.png,.jpg,.jpeg,.xml" className={entrada} /></label>;
+}
+const Descargar = ({ id }: { id: string | null }) => id ? <a className="text-institucional underline" href={`/api/documentos/${id}`}>Soporte</a> : <span className="text-xs text-texto-3">Legado sin archivo</span>;
+const campo = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+
+function Formulario({ titulo, children, onSubmit, op, confirmado }: { titulo: string; children: ReactNode; onSubmit: (fd: FormData) => Promise<void>;
+  op: { enviando: boolean; error?: ApiError }; confirmado?: ReactNode }) {
+  const [errorLocal, setErrorLocal] = useState<ApiError>();
+  async function enviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setErrorLocal(undefined);
+    try { await onSubmit(new FormData(e.currentTarget)); } catch (err) { setErrorLocal(err as ApiError); }
+  }
+  return (
+    <Tarjeta titulo={titulo}>
+      <form onSubmit={enviar} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {children}
+        <div className="sm:col-span-2 xl:col-span-3"><Boton type="submit" enviando={op.enviando}>Registrar</Boton></div>
+      </form>
+      <div className="mt-3"><ErrorApi error={errorLocal ?? op.error} />{confirmado}</div>
+    </Tarjeta>
+  );
+}
+
+function Decidir({ ruta, cuerpo, recargar }: { ruta: string; cuerpo: Record<string, unknown>; recargar: () => void }) {
+  const op = useOperacion<unknown>();
+  const decidir = async (decision: string) => {
+    const justificacion = prompt(`Justificación para ${decision}`);
+    if (justificacion && await op.ejecutar(ruta, { ...cuerpo, decision, justificacion })) recargar();
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-1"><Boton enviando={op.enviando} onClick={() => decidir("APROBAR")}>Aprobar</Boton><Boton peligro enviando={op.enviando} onClick={() => decidir("RECHAZAR")}>Rechazar</Boton></div>
+      {op.error && <span className="text-xs text-red-800">{op.error.code}</span>}
+    </div>
+  );
+}
+
+function Facturas({ emergencia, facturas, asignaciones, cargando, error, recargar }: { emergencia: string; facturas: Factura[]; asignaciones: Conciliacion[];
+  cargando: boolean; error?: ApiError; recargar: () => void }) {
+  const { puede, usuario } = useSesion();
+  const op = useOperacion<{ factura: Factura; estado: string; validacion_dian: { resultado: string } }>();
+  const vigentes = asignaciones.filter(a => a.estado_asignacion === "VIGENTE");
+  async function registrar(fd: FormData) {
+    const asignacion = vigentes.find(a => a.asignacion_id === campo(fd, "asignacion_id"));
+    const archivo = fd.get("soporte") as File;
+    const r = await op.ejecutar("/facturas", { emergencia_id: emergencia, asignacion_id: campo(fd, "asignacion_id"),
+      nit_emisor: campo(fd, "nit_emisor"), numero: campo(fd, "numero"), cufe: campo(fd, "cufe"), producto_id: asignacion?.producto_id,
+      cantidad: campo(fd, "cantidad"), precio_unitario: campo(fd, "precio_unitario"), fecha_factura: campo(fd, "fecha_factura"),
+      soporte: await soporte(archivo), justificacion: campo(fd, "justificacion") });
+    if (r) recargar();
+  }
+  return (
+    <>
+      {puede("ACTOR", "COORDINADOR") && (
+        <Formulario titulo="Registrar factura" onSubmit={registrar} op={op} confirmado={op.resultado &&
+          <Confirmado>Factura {op.resultado.factura.numero} registrada en estado {op.resultado.estado} · DIAN simulada: {op.resultado.validacion_dian.resultado}. Falta la validación de otro usuario.</Confirmado>}>
+          <label className="text-sm font-medium">Asignación vigente<select name="asignacion_id" required className={entrada}>
+            <option value="">Selecciona…</option>{vigentes.map(a => <option key={a.asignacion_id} value={a.asignacion_id}>{a.codigo.slice(0, 18)} · {cop(a.monto_asignado_vigente)}</option>)}</select></label>
+          <label className="text-sm font-medium">NIT emisor<input name="nit_emisor" required className={entrada} /></label>
+          <label className="text-sm font-medium">Número<input name="numero" required className={entrada} /></label>
+          <label className="text-sm font-medium xl:col-span-2">CUFE (96 caracteres hexadecimales)<input name="cufe" required pattern="[0-9A-Fa-f]{96}" className={entrada} /></label>
+          <label className="text-sm font-medium">Fecha<input name="fecha_factura" type="date" required className={entrada} /></label>
+          <label className="text-sm font-medium">Cantidad<input name="cantidad" required inputMode="decimal" className={entrada} /></label>
+          <label className="text-sm font-medium">Precio unitario<input name="precio_unitario" required inputMode="decimal" className={entrada} /></label>
+          <Archivo nombre="soporte" />
+          <label className="text-sm font-medium sm:col-span-2 xl:col-span-3">Justificación<input name="justificacion" required minLength={3} className={entrada} /></label>
+        </Formulario>
+      )}
+      <Tarjeta titulo="Facturas">
+        <Cargando cargando={cargando} error={error} />
+        <TablaApi filas={facturas} clave={x => x.id} columnas={[
+          { titulo: "Número", celda: x => x.numero }, { titulo: "NIT", celda: x => x.nit_emisor ?? "—" },
+          { titulo: "Cantidad", celda: x => numero(x.cantidad), derecha: true }, { titulo: "Total", celda: x => cop(x.monto_total), derecha: true },
+          { titulo: "DIAN (simulada)", celda: x => x.validacion_dian?.resultado ?? "—" },
+          { titulo: "Estado", celda: x => <Estado valor={x.estado} /> },
+          { titulo: "Soporte", celda: x => <Descargar id={x.documento_id} /> },
+          { titulo: "", celda: x => x.estado === "PENDIENTE" && puede("REVISOR", "COORDINADOR") && x.usuario_registro_id !== usuario?.id
+            ? <Decidir ruta="/facturas/validar" cuerpo={{ emergencia_id: emergencia, factura_id: x.id }} recargar={recargar} /> : null },
+        ]} />
+      </Tarjeta>
+    </>
+  );
+}
+
+function Recibidos({ emergencia, recibidos, facturas, cargando, error, recargar }: { emergencia: string; recibidos: Recibido[]; facturas: Factura[];
+  cargando: boolean; error?: ApiError; recargar: () => void }) {
+  const { puede } = useSesion();
+  const op = useOperacion<{ recibido: Recibido; estado: string; alcance: string }>();
+  const activas = facturas.filter(x => ["PENDIENTE", "VALIDADA"].includes(x.estado));
+  async function registrar(fd: FormData) {
+    const factura = activas.find(x => x.id === campo(fd, "factura_id"));
+    const r = await op.ejecutar("/recibidos", { emergencia_id: emergencia, factura_id: campo(fd, "factura_id"),
+      numero_constancia: campo(fd, "numero_constancia"), cantidad_recibida: campo(fd, "cantidad_recibida"), fecha_recibido: campo(fd, "fecha_recibido"),
+      municipio_id: campo(fd, "municipio_id"), producto_id: factura?.producto_id, responsable: campo(fd, "responsable"),
+      soporte: await soporte(fd.get("soporte") as File), justificacion: campo(fd, "justificacion") });
+    if (r) recargar();
+  }
+  return (
+    <>
+      {puede("ACTOR", "COORDINADOR") && (
+        <Formulario titulo="Registrar constancia de recibido" onSubmit={registrar} op={op}
+          confirmado={op.resultado && <Confirmado>Constancia {op.resultado.recibido.numero_constancia} registrada ({op.resultado.estado}). {op.resultado.alcance}</Confirmado>}>
+          <label className="text-sm font-medium">Factura<select name="factura_id" required className={entrada}>
+            <option value="">Selecciona…</option>{activas.map(x => <option key={x.id} value={x.id}>{x.numero} · {numero(x.cantidad)} unidades</option>)}</select></label>
+          <label className="text-sm font-medium">Número de constancia<input name="numero_constancia" required className={entrada} /></label>
+          <label className="text-sm font-medium">Cantidad recibida<input name="cantidad_recibida" required inputMode="decimal" className={entrada} /></label>
+          <label className="text-sm font-medium">Fecha<input name="fecha_recibido" type="date" required className={entrada} /></label>
+          <label className="text-sm font-medium">Municipio (código)<input name="municipio_id" required pattern="\d{5}|D\d{4}" className={entrada} /></label>
+          <label className="text-sm font-medium">Responsable<input name="responsable" required minLength={3} className={entrada} /></label>
+          <Archivo nombre="soporte" />
+          <label className="text-sm font-medium sm:col-span-2">Justificación<input name="justificacion" required minLength={3} className={entrada} /></label>
+        </Formulario>
+      )}
+      <Tarjeta titulo="Constancias de recibido">
+        <Cargando cargando={cargando} error={error} />
+        <TablaApi filas={recibidos} clave={x => x.id} columnas={[
+          { titulo: "Constancia", celda: x => x.numero_constancia },
+          { titulo: "Factura", celda: x => facturas.find(f => f.id === x.factura_id)?.numero ?? "—" },
+          { titulo: "Cantidad", celda: x => numero(x.cantidad_recibida), derecha: true },
+          { titulo: "Fecha", celda: x => x.fecha_recibido }, { titulo: "Municipio", celda: x => x.municipio_id },
+          { titulo: "Estado", celda: x => <Estado valor={x.estado} /> }, { titulo: "Soporte", celda: x => <Descargar id={x.documento_id} /> },
+          { titulo: "", celda: x => x.estado === "PENDIENTE" && puede("REVISOR", "COORDINADOR")
+            ? <Decidir ruta="/recibidos/validar" cuerpo={{ emergencia_id: emergencia, recibido_id: x.id }} recargar={recargar} /> : null },
+        ]} />
+        <p className="mt-2 text-xs text-texto-3">La validación es documental: no equivale a una inspección física.</p>
+      </Tarjeta>
+    </>
+  );
+}
+
+function Pagos({ emergencia, pagos, facturas, cargando, error, recargar }: { emergencia: string; pagos: Pago[]; facturas: Factura[];
+  cargando: boolean; error?: ApiError; recargar: () => void }) {
+  const { puede } = useSesion();
+  const [previa, setPrevia] = useState<{ estado: string; motivos: string[]; calculo: Record<string, string> }>();
+  const [errorPrevia, setErrorPrevia] = useState<ApiError>();
+  const op = useOperacion<{ pago: Pago }>();
+  const [sel, setSel] = useState({ factura_id: "", monto: "" });
+  const validadas = facturas.filter(x => x.estado === "VALIDADA");
+  async function evaluar() {
+    setPrevia(undefined); setErrorPrevia(undefined);
+    try { setPrevia(await api("/pagos/evaluar", { emergencia_id: emergencia, ...sel })); } catch (e) { setErrorPrevia(e as ApiError); }
+  }
+  return (
+    <>
+      {puede("COORDINADOR", "REVISOR", "AUDITOR") && (
+        <Tarjeta titulo="Evaluar y registrar pago simulado">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="text-sm font-medium">Factura validada<select value={sel.factura_id} onChange={e => { setSel({ ...sel, factura_id: e.target.value }); setPrevia(undefined); op.limpiar(); }} className={entrada}>
+              <option value="">Selecciona…</option>{validadas.map(x => <option key={x.id} value={x.id}>{x.numero} · {cop(x.monto_total)}</option>)}</select></label>
+            <label className="text-sm font-medium">Monto (COP)<input value={sel.monto} inputMode="decimal" onChange={e => { setSel({ ...sel, monto: e.target.value }); setPrevia(undefined); op.limpiar(); }} className={entrada} /></label>
+            <div className="flex items-end gap-2">
+              <Boton type="button" disabled={!sel.factura_id || !sel.monto} onClick={evaluar}>Evaluar</Boton>
+              {puede("COORDINADOR") && <Boton type="button" enviando={op.enviando} disabled={!previa} onClick={async () => {
+                const justificacion = prompt("Justificación del pago simulado");
+                if (justificacion && await op.ejecutar("/pagos", { emergencia_id: emergencia, ...sel, justificacion })) recargar();
+              }}>Registrar pago simulado</Boton>}
+            </div>
+          </div>
+          <div className="mt-3">
+            <ErrorApi error={errorPrevia} />
+            {previa && <div className="text-sm"><Estado valor={previa.estado} /> {previa.motivos.map(m => <code key={m} className="ml-2 text-xs">{m}</code>)}
+              <dl className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">{Object.entries(previa.calculo ?? {}).map(([k, v]) => (
+                <div key={k} className="rounded-lg bg-superficie-2 px-3 py-1"><dt className="text-xs text-texto-2">{k.replaceAll("_", " ")}</dt><dd className="tabular-nums">{typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? cop(v) : String(v)}</dd></div>))}</dl></div>}
+            <ErrorApi error={op.error} />
+            {op.resultado && <Confirmado>Pago simulado {op.resultado.pago.referencia} por {cop(op.resultado.pago.monto)}. No cambia lo asignado ni el saldo del rubro.</Confirmado>}
+          </div>
+        </Tarjeta>
+      )}
+      <Tarjeta titulo="Pagos simulados">
+        <Cargando cargando={cargando} error={error} />
+        <TablaApi filas={pagos} clave={x => x.id} columnas={[
+          { titulo: "Referencia", celda: x => <code className="text-xs">{x.referencia.slice(0, 16)}</code> },
+          { titulo: "Factura", celda: x => facturas.find(f => f.id === x.factura_id)?.numero ?? "—" },
+          { titulo: "Monto", celda: x => cop(x.monto), derecha: true }, { titulo: "Fecha", celda: x => x.fecha_pago },
+          { titulo: "Estado", celda: x => <Estado valor={x.estado} /> }, { titulo: "Simulado", celda: x => x.es_simulado ? "Sí" : "No" },
+        ]} />
+      </Tarjeta>
     </>
   );
 }
