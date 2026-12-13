@@ -588,4 +588,4 @@ Las filas heredadas tienen `documento_id` nulo y se muestran como `LEGADO_DEMO_S
 | Base | Migraciones |
 |---|---|
 | `escudo_test` y `escudo_dev` (locales) | 001 a 006 |
-| Neon development | 001 a 003. **004, 005 y 006 pendientes:** la aplicación automática fue bloqueada por el control de permisos y requiere aprobación explícita. |
+| Neon development | 001 a 006 (004–006 aplicadas el 13/12/2026; cuadre verificado antes y después) |

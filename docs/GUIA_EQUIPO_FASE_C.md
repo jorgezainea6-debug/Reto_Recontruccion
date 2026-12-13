@@ -20,7 +20,7 @@ Punto de partida para trabajar con el control documental, los modelos y la revis
 
 1. Ejecuta `npm install`.
 2. Aplica las migraciones sobre tu base **local**: `npm run db:migrate`. Exporta antes `DATABASE_URL` y `DATABASE_URL_UNPOOLED` apuntando a `escudo_dev` o `escudo_test`.
-   - Las migraciones 004, 005 y 006 **aún no están en Neon development**: se aplicarán cuando se autorice.
+   - Neon development ya tiene las migraciones 001 a 006 (13/12/2026). Úsala solo para leer: las escrituras de prueba van a `escudo_dev` o `escudo_test`.
 3. Opcional: define `ML_API_URL` con la URL del servicio Python de Persona 2. Sin ella, la demo usa fixtures etiquetados `SIMULADO`.
 
 ## Para frontend (Persona 3)
