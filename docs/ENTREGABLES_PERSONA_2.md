@@ -109,7 +109,7 @@ npm run sync:events ─► outbox PENDIENTE → ClickHouse (tabla raw_eventos_ou
 |---|---|
 | P2-01 | **Cerrada**: credenciales recibidas por privado; ping correcto, usuario `escudo_backend` con solo `SELECT, INSERT, CREATE TABLE` sobre `raw_eventos_outbox`, y `sync:events` arranca contra Neon development (0 eventos pendientes, nada enviado). Falta: que tus 45 eventos de prueba, enviados antes de P2-08 con `usuario_id` en claro, se borren de `raw_eventos_outbox` |
 | P2-02 | **Cerrada**: `raw_eventos_outbox` es la tabla del backend con su DDL; tu copia es `processed_eventos_outbox` |
-| P2-03 | Pendiente del Preview |
+| P2-03 | Herramienta lista (`python -m scripts.probar_preview --base <url>`); falta correrla contra el Preview |
 | P2-04 | **Cerrada**: implementada tu propuesta como `motor-integrado-v2` (AVISO dentro del cupo progresivo; si no, REVISION o bloqueo), con pruebas |
 | P2-05 | **Cerrada**: mapeo confirmado |
 | P2-06 | Pendiente (5 pruebas omitidas en nuestro equipo) |
@@ -117,7 +117,7 @@ npm run sync:events ─► outbox PENDIENTE → ClickHouse (tabla raw_eventos_ou
 | P2-08 | **Cerrada**: huellas HMAC-SHA256 con la sal `EVENTOS_SAL_USUARIOS` en `sync:events` para todo identificador de usuario; sin sal no se envía. Tu lector usa esa huella |
 | P2-09 | **Cerrada**: «Servicios de transporte» queda en EVIDENCIA_INSUFICIENTE (sin precios TVEC comparables), documentado |
 | Pantalla de corrección de facturas | **Hecha**: `/facturas` → «Extraer datos del soporte»; el servidor guarda la extracción y las correcciones en la auditoría |
-| Rol de solo lectura en Neon | Pendiente: envía el SQL; se revisa y se aplica solo con autorización |
+| Rol de solo lectura en Neon | SQL recibido y revisado (`sql/neon/001_rol_analitica.sql`): 14 relaciones en solo lectura. Al aplicarlo hay que cambiar `neondb` por `escudo`. Se aplica solo en la rama development y con autorización |
 
 | ID | Actividad | Entregable | Archivos | Criterio de aceptación | Prioridad |
 |---|---|---|---|---|---|

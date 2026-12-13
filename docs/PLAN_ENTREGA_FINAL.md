@@ -46,10 +46,10 @@
 | C4 | Revisar el mapeo de niveles de riesgo | P2 | P1 | — | Completada | P1 | Confirmación | Todos los niveles quedan mapeados |
 | C5 | Parquet de proveedores (entrega privada o regeneración) | P2 | — | — | Pendiente | P1 | Archivo local, no versionado | pytest con 88 pasadas y 0 omitidas |
 | C6 | Archivos obsoletos y 4 warnings de lint | P3 | — | — | Completada (PR #1) | P1 | PR | Lint con 0 warnings |
-| C7 | Visualizaciones de equidad y territorial con sus advertencias | P3 | P1 | — | Parcial | P1 | PR | Las muestras pequeñas quedan marcadas |
+| C7 | Visualizaciones de equidad y territorial con sus advertencias | P3 | P1 | — | Completada (PR #2) | P1 | PR | Las muestras pequeñas quedan marcadas |
 | C8 | Video y guion de la demo | Todos | — | B1 | Pendiente | P0 | Video | Se basa en [GUIA_DEMO.md](GUIA_DEMO.md) |
 
-| C9 | Rol de solo lectura en Neon para el lector de Persona 2 | P2 | P1 | SQL de Persona 2 y autorización | Pendiente | P1 | SQL revisado y aplicado | Solo `SELECT` en el esquema `escudo`, solo en development |
+| C9 | Rol de solo lectura en Neon para el lector de Persona 2 | P2 | P1 | SQL de Persona 2 y autorización | SQL recibido (`sql/neon/001_rol_analitica.sql`); falta ajustar la base a `escudo` y tu autorización | P1 | SQL revisado y aplicado | Solo `SELECT` en el esquema `escudo`, solo en development |
 | C10 | Sal `EVENTOS_SAL_USUARIOS` para `sync:events` | P1 | P2 | C1 | Completada (solo en `.env.local`) | P1 | Variable por canal privado | 32+ caracteres; nunca en el repo ni en Vercel |
 
 ## D. Trabajo futuro
