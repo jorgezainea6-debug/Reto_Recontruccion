@@ -17,7 +17,7 @@ los pagos son **simulados** y no mueven dinero.
 
 | Paso | Pantalla | Qué mirar |
 |---|---|---|
-| 1 | **Centro de Control** | Presupuesto, asignado, pagado y saldo. La tarjeta *Impacto monetario de los controles* muestra el recorrido del gasto, que no se suma entre etapas, y lo que detuvieron los controles. Lo bloqueado **no** se presenta como ahorro. |
+| 1 | **Centro de Control** | Presupuesto, asignado, pagado y saldo. La tarjeta *Impacto monetario de los controles* muestra el recorrido del gasto, que no se suma entre etapas, y lo observado, retenido y bloqueado. Lo bloqueado **no** se presenta como ahorro: solo cuenta como ahorro lo que tiene evidencia, y cada partida trae su identificador. |
 | 2 | **Rubros y Presupuesto** | Conciliación del presupuesto y uso de cada tope. Una redistribución se simula antes de confirmarla y debe sumar 100 %. |
 | 3 | **Proveedores** | Perfil de cada proveedor: validado, nuevo, sin historial, atípico o inhabilitado. Un proveedor nuevo no queda excluido: empieza con cupo reducido. |
 | 4 | **Solicitudes y Asignaciones** | Decisión del motor por solicitud: elegible, revisión o bloqueo, con sus motivos. |

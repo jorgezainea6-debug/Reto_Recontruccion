@@ -278,12 +278,14 @@ const CONDICIONES_PAGO: [string, string, string][] = [
   ["ALERTA_BLOQUEANTE", "Sin alertas que bloqueen el pago", "Hay una alerta abierta (p. ej. posible duplicidad) que exige revisión antes de pagar."],
   ["FINANCIACION_SIN_RESPALDO", "Financiación con respaldo", "Los aportes vigentes no respaldan la obligación."],
   ["MONTO_EXCEDE_DISPONIBLE", "Monto dentro del disponible", "El monto supera lo disponible de la factura o el saldo por pagar de la asignación."],
+  ["CONCILIACION_INCONSISTENTE", "Cantidades y montos compatibles", "Lo facturado, recibido o pagado no concilia con lo asignado."],
 ];
 
 function Pagos({ emergencia, pagos, facturas, cargando, error, recargar }: { emergencia: string; pagos: Pago[]; facturas: Factura[];
   cargando: boolean; error?: ApiError; recargar: () => void }) {
   const { puede } = useSesion();
-  const [previa, setPrevia] = useState<{ estado: string; motivos: string[]; calculo: Record<string, string> }>();
+  const [previa, setPrevia] = useState<{ estado: string; motivos: string[]; calculo: Record<string, string>;
+    alertas_estadisticas?: { id: string; tipo: string; severidad: string }[] }>();
   const [errorPrevia, setErrorPrevia] = useState<ApiError>();
   const op = useOperacion<{ pago: Pago }>();
   const [sel, setSel] = useState({ factura_id: "", monto: "" });
@@ -325,6 +327,9 @@ function Pagos({ emergencia, pagos, facturas, cargando, error, recargar }: { eme
                   </li>;
                 })}
               </ul>
+              {(previa.alertas_estadisticas?.length ?? 0) > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Señales estadísticas abiertas (no bloquean y no son prueba de irregularidad; conviene revisarlas):{" "}
+                {previa.alertas_estadisticas!.map(a => <code key={a.id} className="ml-1">{a.tipo}{a.severidad ? ` · ${a.severidad}` : ""}</code>)}</p>}
               {otros.length > 0 && <p className="mt-2 text-xs">Otros motivos: {otros.map(m => <code key={m} className="ml-1">{m}</code>)}</p>}
               <dl className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">{Object.entries(previa.calculo ?? {}).map(([k, v]) => (
                 <div key={k} className="rounded-lg bg-superficie-2 px-3 py-1"><dt className="text-xs text-texto-2">{k.replaceAll("_", " ")}</dt><dd className="tabular-nums">{typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? cop(v) : String(v)}</dd></div>))}</dl>
