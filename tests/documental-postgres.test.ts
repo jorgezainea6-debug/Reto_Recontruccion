@@ -6,7 +6,7 @@ import { type Context } from "../src/server/services/base";
 import { reserve } from "../src/server/services/asignaciones";
 import { withdraw } from "../src/server/services/aportes";
 import { snapshot } from "../src/server/services/presupuesto";
-import { evaluateInvoice, registerInvoice, reviewInvoice, listInvoices } from "../src/server/services/facturas";
+import { evaluateInvoice, extractionEvidence, registerInvoice, reviewInvoice, listInvoices } from "../src/server/services/facturas";
 import { registerReceipt, reviewReceipt } from "../src/server/services/recibidos";
 import { evaluatePayment, simulatePayment, listPayments } from "../src/server/services/pagos";
 import { listReconciliation } from "../src/server/services/conciliacion";
@@ -207,6 +207,45 @@ describe.skipIf(!url)("Fase C: control documental con PostgreSQL y rollback por 
     vi.stubEnv("DEMO_MODE", "false");
     expect(consultDian({ cufe: issue("SIM-T-6").cufe, nit_emisor: "DEMO-P-1", numero: "SIM-T-6",
       fecha_factura: "2026-06-10", monto_total: "15000000.00" }, true).resultado).toBe("NO_ENCONTRADA_SIMULADA");
+  });
+
+  it("11c: extracción asistida: el servidor reextrae el mismo archivo y guarda extracción y correcciones como evidencia", async () => {
+    const asignacion = await buy(); // 15 M: cubre FE-1003 (9 M) y FE-1002 (6 M)
+    // Sin servicio de extracción la factura se registra igual y la evidencia lo declara.
+    vi.stubEnv("ML_API_URL", "");
+    const sin = ok(await registerInvoice(next(actor), bill(asignacion, "FE-1003", { extraccion_asistida: true })));
+    expect(sin.extraccion).toMatchObject({ estado: "NO_DISPONIBLE", motivo: "SIN_SERVICIO", origen: "SERVIDOR" });
+    const { rows: [audit] } = await db.query(`SELECT valor_nuevo FROM escudo.auditoria WHERE accion='FACTURA_REGISTRADA'
+      AND entidad_id=$1`, [sin.factura.id]);
+    expect(audit.valor_nuevo.entrada.extraccion).toMatchObject({ estado: "NO_DISPONIBLE" });
+    expect(JSON.stringify(audit.valor_nuevo)).not.toContain("contenido_base64");
+
+    // Con servicio: extracción del MISMO archivo (huella verificada); número leído distinto y precio no leído.
+    const soporte = pdf();
+    const hash = createHash("sha256").update(Buffer.from(soporte.contenido_base64, "base64")).digest("hex");
+    const f = bill(asignacion, "FE-1002", { extraccion_asistida: true, soporte });
+    const answer = (sha256: string) => ({ archivo: { sha256 }, formato: "PDF_TEXTO", version: "0.1.0",
+      campos: { cufe: { valor: f.cufe.toLowerCase(), confianza: 0.9, fuente: "PDF" },
+        numero: { valor: "FE-9999", confianza: 0.8, fuente: "PDF" }, fecha: { valor: f.fecha_factura, confianza: 0.8, fuente: "PDF" },
+        nit_emisor: { valor: f.nit_emisor + "-7", confianza: 0.6, fuente: "PDF" }, total: { valor: "99.00", confianza: 0.75, fuente: "PDF" } },
+      lineas: [{ cantidad: f.cantidad, precio_unitario: null, confianza: 0.7 }], requiere_correccion_manual: ["nit_emisor"] });
+    vi.stubEnv("ML_API_URL", "http://extractor.test/api/py");
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => { calls.push(url); return new Response(JSON.stringify(answer(hash)), { status: 200 }); });
+    try {
+      const r = ok(await registerInvoice(next(actor), f));
+      expect(calls).toEqual(["http://extractor.test/api/py/facturas/extraer"]);
+      expect(r.extraccion).toMatchObject({ estado: "EXTRAIDA", origen: "SERVIDOR", sha256: hash, correcciones: [
+        { campo: "numero", tipo: "CORREGIDO", extraido: "FE-9999", registrado: "FE-1002" },
+        { campo: "precio_unitario", tipo: "DIGITADO", extraido: null, registrado: f.precio_unitario }] });
+      const { rows: [event] } = await db.query(`SELECT payload FROM escudo.outbox WHERE tipo_evento='FACTURA_REGISTRADA'
+        AND payload->>'factura_id'=$1`, [r.factura.id]);
+      expect(event.payload.extraccion).toEqual({ estado: "EXTRAIDA", campos_corregidos: ["numero", "precio_unitario"] });
+      // Una respuesta que no corresponde al archivo recibido no se toma como evidencia.
+      const otra = { estado: "EXTRAIDA" as const, version: "0.1.0", formato: "PDF_TEXTO", sha256: "0".repeat(64),
+        campos: {}, linea_unica: null, requiere_correccion_manual: [] };
+      expect(extractionEvidence(otra, f, hash)).toMatchObject({ estado: "NO_CORRESPONDE", motivo: "HUELLA_DISTINTA", correcciones: [] });
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("12: soporte ausente, tipo falso, XML con DTD y tamaño excesivo", async () => {

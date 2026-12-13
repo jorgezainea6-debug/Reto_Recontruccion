@@ -40,6 +40,15 @@ def test_fila_evento():
     assert d["creado_en"].tzinfo == timezone.utc and "usuario_id" not in json.loads(d["payload"])
 
 
+def test_fila_evento_respeta_huella_con_sal_del_backend():
+    # P2-08: el sink del backend ya envía usuario_huella (HMAC con sal); el lector la conserva tal cual.
+    h = "a" * 64
+    f = fila_evento(uuid.uuid4(), "ASIGNACION_CREADA", "asignaciones", uuid.uuid4(),
+                    {"version": 1, "emergencia_id": "e", "usuario_huella": h}, datetime(2026, 12, 12, 10, 0))
+    d = dict(zip(COLUMNAS_RAW, f))
+    assert d["usuario_huella"] == h and json.loads(d["payload"])["usuario_huella"] == h
+
+
 def test_origen_configurable_como_el_backend(monkeypatch):
     monkeypatch.setenv("CLICKHOUSE_TABLA_EVENTOS", "eventos_demo")
     assert LectorEventosOutbox(None, "escudo").origen == "escudo.eventos_demo"

@@ -68,7 +68,7 @@ def fila_evento(event_id, tipo_evento, entidad, entidad_id, payload, created_at)
     p = payload if isinstance(payload, dict) else json.loads(payload)
     creado = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
     return [uuid.UUID(str(event_id)), tipo_evento, entidad, str(entidad_id), str(p.get("emergencia_id") or ""),
-            str(p.get("correlation_id") or ""), huella(p.get("usuario_id")), int(bool(p.get("es_demo"))),
+            str(p.get("correlation_id") or ""), p.get("usuario_huella") or huella(p.get("usuario_id")), int(bool(p.get("es_demo"))),
             int(p.get("version") or 0), creado.astimezone(timezone.utc),
             json.dumps(minimizar(p), ensure_ascii=False, sort_keys=True, default=str)]
 

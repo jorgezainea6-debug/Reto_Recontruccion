@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Boton, Cargando, Confirmado, ErrorApi, Estado, Sintetico, TablaApi, entrada } from "@/components/Operacion";
 import { ConSesion, useSesion } from "@/components/Sesion";
 import { Encabezado, Tarjeta } from "@/components/ui";
@@ -91,6 +91,72 @@ function Formulario({ titulo, children, onSubmit, op, confirmado }: { titulo: st
   );
 }
 
+// Extracción asistida (extractor de Persona 2). Llena el formulario para que el usuario lo revise y corrija;
+// al registrar, el servidor vuelve a extraer el mismo archivo y guarda la extracción y las correcciones como evidencia.
+type Extraida = { formato: string; campos: Record<string, { valor: string | number | null; confianza: number; fuente: string; detalle?: string }>;
+  lineas: { descripcion?: string | null; cantidad?: string | null; precio_unitario?: string | null; confianza?: number }[];
+  requiere_correccion_manual: string[]; validacion_dian?: { advertencia?: string }; nota?: string | null };
+const DESTINO: Record<string, string> = { cufe: "cufe", numero: "numero", fecha: "fecha_factura", nit_emisor: "nit_emisor" };
+const ETIQUETA: Record<string, string> = { cufe: "CUFE", numero: "Número", fecha: "Fecha", nit_emisor: "NIT emisor",
+  nit_adquiriente: "NIT adquiriente", subtotal: "Subtotal", impuestos: "Impuestos", total: "Total" };
+
+function Extraccion() {
+  const [x, setX] = useState<Extraida>();
+  const [error, setError] = useState<string>();
+  const [cargando, setCargando] = useState(false);
+  async function extraer(e: MouseEvent<HTMLButtonElement>) {
+    const form = e.currentTarget.form;
+    const archivo = (form?.elements.namedItem("soporte") as HTMLInputElement | null)?.files?.[0];
+    setError(undefined); setX(undefined);
+    if (!form || !archivo) { setError("Primero elige el soporte."); return; }
+    setCargando(true);
+    try {
+      const r = await fetch("/api/py/facturas/extraer", { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(await soporte(archivo)) });
+      const j = await r.json().catch(() => null) as (Extraida & { detail?: unknown }) | null;
+      if (!r.ok || !j?.campos) throw Error(typeof j?.detail === "string" ? j.detail : `El extractor no respondió (HTTP ${r.status}). Digita los campos.`);
+      const poner = (nombre: string, v: unknown) => {
+        const el = form.elements.namedItem(nombre) as HTMLInputElement | null;
+        if (el && v !== null && v !== undefined && v !== "") el.value = String(v);
+      };
+      for (const [k, nombre] of Object.entries(DESTINO)) poner(nombre, j.campos[k]?.valor);
+      if (j.lineas.length === 1) { poner("cantidad", j.lineas[0].cantidad); poner("precio_unitario", j.lineas[0].precio_unitario); }
+      poner("extraccion_asistida", "1");
+      setX(j);
+    } catch (err) { setError((err as Error).message); } finally { setCargando(false); }
+  }
+  const revisar = (k: string, c: number) => c < 0.8 || x?.requiere_correccion_manual.includes(k);
+  return (
+    <div className="rounded-lg border border-borde p-3 sm:col-span-2 xl:col-span-3">
+      <input type="hidden" name="extraccion_asistida" defaultValue="" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Boton type="button" enviando={cargando} onClick={extraer}>Extraer datos del soporte</Boton>
+        <span className="text-xs text-texto-2">Opcional. Llena el formulario con lo que se lee del archivo; revisa y corrige antes de registrar.</span>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
+      {x && <div className="mt-3 text-sm">
+        <p className="mb-2 text-xs text-texto-2">Formato: <b>{x.formato}</b>. Los campos marcados «Revisar» tienen confianza baja o no se leyeron.
+          Al registrar se guardan la extracción y tus correcciones como evidencia en la auditoría.</p>
+        <table className="w-full text-left text-xs">
+          <thead><tr className="text-texto-2"><th className="py-1">Campo</th><th>Valor extraído</th><th className="text-right">Confianza</th><th></th></tr></thead>
+          <tbody>{Object.entries(x.campos).map(([k, c]) => (
+            <tr key={k} className="border-t border-borde">
+              <td className="py-1">{ETIQUETA[k] ?? k}</td>
+              <td className="max-w-xs truncate font-mono" title={c.detalle}>{c.valor ?? "—"}</td>
+              <td className="text-right tabular-nums">{Math.round(c.confianza * 100)} %</td>
+              <td>{revisar(k, c.confianza) && <span className="rounded bg-amber-100 px-1.5 text-amber-900">Revisar</span>}</td>
+            </tr>))}
+          </tbody>
+        </table>
+        {x.lineas.length > 0 && <p className="mt-2 text-xs">Líneas leídas: {x.lineas.length}
+          {x.lineas.length === 1 ? " (cantidad y precio unitario copiados al formulario)" : " (varias líneas: digita cantidad y precio de la asignación)"}.</p>}
+        {x.nota && <p className="mt-1 text-xs text-amber-900">{x.nota}</p>}
+        {x.validacion_dian?.advertencia && <p className="mt-1 text-xs text-texto-3">{x.validacion_dian.advertencia}</p>}
+      </div>}
+    </div>
+  );
+}
+
 function Decidir({ ruta, cuerpo, recargar }: { ruta: string; cuerpo: Record<string, unknown>; recargar: () => void }) {
   const op = useOperacion<unknown>();
   const decidir = async (decision: string) => {
@@ -108,7 +174,8 @@ function Decidir({ ruta, cuerpo, recargar }: { ruta: string; cuerpo: Record<stri
 function Facturas({ emergencia, facturas, asignaciones, cargando, error, recargar }: { emergencia: string; facturas: Factura[]; asignaciones: Conciliacion[];
   cargando: boolean; error?: ApiError; recargar: () => void }) {
   const { puede, usuario } = useSesion();
-  const op = useOperacion<{ factura: Factura; estado: string; validacion_dian: { resultado: string } }>();
+  const op = useOperacion<{ factura: Factura; estado: string; validacion_dian: { resultado: string };
+    extraccion: { estado: string; correcciones: { campo: string }[] } | null }>();
   const vigentes = asignaciones.filter(a => a.estado_asignacion === "VIGENTE");
   async function registrar(fd: FormData) {
     const asignacion = vigentes.find(a => a.asignacion_id === campo(fd, "asignacion_id"));
@@ -116,14 +183,17 @@ function Facturas({ emergencia, facturas, asignaciones, cargando, error, recarga
     const r = await op.ejecutar("/facturas", { emergencia_id: emergencia, asignacion_id: campo(fd, "asignacion_id"),
       nit_emisor: campo(fd, "nit_emisor"), numero: campo(fd, "numero"), cufe: campo(fd, "cufe"), producto_id: asignacion?.producto_id,
       cantidad: campo(fd, "cantidad"), precio_unitario: campo(fd, "precio_unitario"), fecha_factura: campo(fd, "fecha_factura"),
-      soporte: await soporte(archivo), justificacion: campo(fd, "justificacion") });
+      soporte: await soporte(archivo), justificacion: campo(fd, "justificacion"),
+      extraccion_asistida: campo(fd, "extraccion_asistida") === "1" });
     if (r) recargar();
   }
   return (
     <>
       {puede("ACTOR", "COORDINADOR") && (
         <Formulario titulo="Registrar factura" onSubmit={registrar} op={op} confirmado={op.resultado &&
-          <Confirmado>Factura {op.resultado.factura.numero} registrada en estado {op.resultado.estado} · DIAN simulada: {op.resultado.validacion_dian.resultado}. Falta la validación de otro usuario.</Confirmado>}>
+          <Confirmado>Factura {op.resultado.factura.numero} registrada en estado {op.resultado.estado} · DIAN simulada: {op.resultado.validacion_dian.resultado}. Falta la validación de otro usuario.
+            {op.resultado.extraccion && <> Extracción: {op.resultado.extraccion.estado}{op.resultado.extraccion.correcciones.length
+              ? ` · campos corregidos o digitados: ${op.resultado.extraccion.correcciones.map(c => c.campo).join(", ")}` : " · sin correcciones"}.</>}</Confirmado>}>
           <label className="text-sm font-medium">Asignación vigente<select name="asignacion_id" required className={entrada}>
             <option value="">Selecciona…</option>{vigentes.map(a => <option key={a.asignacion_id} value={a.asignacion_id}>{a.codigo.slice(0, 18)} · {cop(a.monto_asignado_vigente)}</option>)}</select></label>
           <label className="text-sm font-medium">NIT emisor<input name="nit_emisor" required className={entrada} /></label>
@@ -133,6 +203,7 @@ function Facturas({ emergencia, facturas, asignaciones, cargando, error, recarga
           <label className="text-sm font-medium">Cantidad<input name="cantidad" required inputMode="decimal" className={entrada} /></label>
           <label className="text-sm font-medium">Precio unitario<input name="precio_unitario" required inputMode="decimal" className={entrada} /></label>
           <Archivo nombre="soporte" />
+          <Extraccion />
           <label className="text-sm font-medium sm:col-span-2 xl:col-span-3">Justificación<input name="justificacion" required minLength={3} className={entrada} /></label>
         </Formulario>
       )}

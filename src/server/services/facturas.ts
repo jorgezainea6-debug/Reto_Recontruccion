@@ -7,6 +7,7 @@ import { attachment, decode, describe, store, type Upload } from "./documentos";
 import { active, allocation, decision, eventFields, guarded, inRange, positivePrice, positiveQuantity, day,
   policyVersion, reject, type Allocation } from "./documental";
 import { consultDian, normalizeNit, normalizeNumber } from "../integrations/dian";
+import { extractInvoice, type InvoiceExtraction } from "../integrations/ml";
 
 export const invoiceData = scope.extend({
   asignacion_id: uuid,
@@ -16,13 +17,40 @@ export const invoiceData = scope.extend({
   producto_id: uuid, cantidad: positiveQuantity, precio_unitario: positivePrice, fecha_factura: day,
   soporte: attachment,
 });
-export const invoice = invoiceData.extend({ clave_idempotencia: key, justificacion: reason });
+// extraccion_asistida: el usuario partió de la extracción automática del soporte (pantalla de corrección).
+export const invoice = invoiceData.extend({ clave_idempotencia: key, justificacion: reason,
+  extraccion_asistida: z.boolean().default(false) });
 type InvoiceData = z.infer<typeof invoiceData>;
 
 const columns = `f.id,f.emergencia_id,f.asignacion_id,f.solicitud_id,f.proveedor_id,f.numero,f.cufe,f.nit_emisor,
   f.producto_id,f.fecha_factura,f.cantidad,f.precio_unitario,f.monto_total,f.estado,f.validacion_dian,
   f.hash_sha256,f.documento_id,f.usuario_registro_id,f.usuario_validacion_id,f.observaciones,f.created_at,
   f.updated_at,CASE WHEN f.documento_id IS NULL THEN 'LEGADO_DEMO_SIN_BINARIO' ELSE 'SOPORTE_CON_HUELLA' END AS soporte`;
+// Evidencia de la extracción asistida: qué leyó el extractor en ESTE archivo (huella verificada) y qué campos
+// registró el usuario distintos o que el extractor no leyó. Es evidencia, no un control: nunca bloquea.
+// El total no se compara: el extraído puede incluir impuestos y el registrado es cantidad × precio unitario.
+export function extractionEvidence(x: InvoiceExtraction, p: InvoiceData, hash: string) {
+  if (x.estado !== "EXTRAIDA") return { estado: x.estado, motivo: x.motivo, origen: "SERVIDOR", correcciones: [] as { campo: string }[] };
+  if (x.sha256 !== hash) return { estado: "NO_CORRESPONDE", motivo: "HUELLA_DISTINTA", origen: "SERVIDOR", correcciones: [] };
+  const decimal = (a: string, b: string) => { try { return new D(a).eq(new D(b)); } catch { return false; } };
+  const nit = (a: string, b: string) => { const [u, v] = [normalizeNit(a), normalizeNit(b)];
+    return u === v || u.slice(0, -1) === v || v.slice(0, -1) === u; }; // con o sin dígito de verificación
+  const compared: [string, string | null, number, string, (a: string, b: string) => boolean][] = [
+    ["cufe", x.campos.cufe?.valor ?? null, x.campos.cufe?.confianza ?? 0, p.cufe, (a, b) => a.toUpperCase() === b.toUpperCase()],
+    ["numero", x.campos.numero?.valor ?? null, x.campos.numero?.confianza ?? 0, p.numero, (a, b) => normalizeNumber(a) === normalizeNumber(b)],
+    ["fecha", x.campos.fecha?.valor ?? null, x.campos.fecha?.confianza ?? 0, p.fecha_factura, (a, b) => a === b],
+    ["nit_emisor", x.campos.nit_emisor?.valor ?? null, x.campos.nit_emisor?.confianza ?? 0, p.nit_emisor, nit],
+    ["cantidad", x.linea_unica?.cantidad ?? null, x.linea_unica?.confianza ?? 0, p.cantidad, decimal],
+    ["precio_unitario", x.linea_unica?.precio_unitario ?? null, x.linea_unica?.confianza ?? 0, p.precio_unitario, decimal],
+  ];
+  type Correccion = { campo: string; tipo: "DIGITADO" | "CORREGIDO"; extraido: string | null; registrado: string; confianza: number };
+  const correcciones = compared.flatMap(([campo, extraido, confianza, registrado, same]): Correccion[] =>
+    extraido === null ? [{ campo, tipo: "DIGITADO", extraido, registrado, confianza }]
+    : same(extraido, registrado) ? [] : [{ campo, tipo: "CORREGIDO", extraido, registrado, confianza }]);
+  return { estado: "EXTRAIDA", origen: "SERVIDOR", version: x.version, formato: x.formato, sha256: x.sha256,
+    campos: x.campos, linea_unica: x.linea_unica, requiere_correccion_manual: x.requiere_correccion_manual, correcciones };
+}
+
 // Sin el soporte en base64: la auditoría y la respuesta solo conservan su huella.
 const strip = (p: InvoiceData, file: Upload) => ({ ...p, soporte: describe(file) });
 
@@ -90,10 +118,12 @@ const flagged: Record<string, { severidad: "MEDIA" | "ALTA"; descripcion: string
 
 export async function registerInvoice(ctx: Context, p: z.infer<typeof invoice>) {
   const file = decode(p.soporte);
+  // Fuera de la transacción: la llamada al extractor nunca retiene bloqueos.
+  const extraccion = p.extraccion_asistida ? extractionEvidence(await extractInvoice(p.soporte), p, file.hash) : null;
   return write(ctx, p, "FACTURA", async () => {
     const r = await inspect(ctx, p, file, true);
     const a = r.allocation;
-    const entrada = strip(p, file);
+    const entrada = { ...strip(p, file), ...(extraccion ? { extraccion } : {}) };
     const base = { allocation: a, entrada, justificacion: p.justificacion,
       extra: { cantidad: p.cantidad, monto: r.monto_total, resultado_inicial: "REGISTRO" } };
     const duplicate = (criterios: string[], coincidencias: string[]) => reject(ctx, { ...base,
@@ -131,8 +161,9 @@ export async function registerInvoice(ctx: Context, p: z.infer<typeof invoice>) 
     const estado = r.observaciones.length ? "REVISION" : "PENDIENTE_VALIDACION";
     await record(ctx, p.emergencia_id, "FACTURA_REGISTRADA", "facturas", id, null, { ...stored, entrada },
       p.justificacion, eventFields(a, { factura_id: id, cantidad: p.cantidad, monto: r.monto_total,
-        resultado_inicial: "REGISTRO", resultado_final: estado, motivo: r.observaciones.join(",") || null }));
-    return { factura: stored, estado, observaciones: r.observaciones, validacion_dian: r.dian };
+        resultado_inicial: "REGISTRO", resultado_final: estado, motivo: r.observaciones.join(",") || null,
+        extraccion: extraccion && { estado: extraccion.estado, campos_corregidos: extraccion.correcciones.map(c => c.campo) } }));
+    return { factura: stored, estado, observaciones: r.observaciones, validacion_dian: r.dian, extraccion };
   }, ["ACTOR", "COORDINADOR"]);
 }
 

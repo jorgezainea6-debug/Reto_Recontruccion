@@ -6,7 +6,7 @@ import { snapshot } from "./presupuesto";
 import { purchase, assess } from "./evaluacion";
 import { record, movement } from "./auditoria";
 import { write } from "./operacion";
-import { controls, enginePolicy, findings, modelVersion, prepareModels, requestPrint, territorial } from "./motor";
+import { controls, enginePolicy, findings, modelVersion, prepareModels, requestPrint, supplierQuota, territorial } from "./motor";
 import type { Models } from "../integrations/ml";
 
 export const reservation = purchase.extend({ clave_idempotencia:key, justificacion:reason });
@@ -29,7 +29,8 @@ async function integrate(ctx:Context,p:z.infer<typeof purchase>,models:Models|un
   const { result } = assessed;
   const evidence = models ?? await prepareModels(ctx.db,p);
   const area = await territorial(ctx,p);
-  const found = result.estado === "BLOQUEADA" ? [] : findings(evidence,area,p);
+  const quota = result.resultado_presupuestal === "CUMPLE" ? await supplierQuota(ctx.db,p) : { historial_en_cupo:false };
+  const found = result.estado === "BLOQUEADA" ? [] : findings(evidence,area,p,quota);
   const review = found.filter(f=>f.requiere_revision);
   const estado = result.estado === "BLOQUEADA" ? "BLOQUEADA" : review.length ? "REVISION" : result.estado;
   const integrated = { ...result, estado, resultado_inicial:result.resultado_presupuestal,

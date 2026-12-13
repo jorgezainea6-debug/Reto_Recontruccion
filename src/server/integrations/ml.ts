@@ -188,6 +188,44 @@ async function real(base: string, input: ModelInput) {
   return { precio, proveedor };
 }
 
+/*
+ * Extractor de facturas de Persona 2 (POST /api/py/facturas/extraer). Es asistencia, no un control: si falla,
+ * el registro sigue y la evidencia dice NO_DISPONIBLE. El servidor extrae el mismo archivo que recibe, así la
+ * evidencia no depende de lo que el navegador diga haber extraído.
+ */
+export const invoiceFields = ["cufe", "numero", "fecha", "nit_emisor", "nit_adquiriente", "subtotal", "impuestos", "total"] as const;
+const extractedValue = z.union([z.string(), z.number()]).nullable().transform(v => v === null ? null : String(v));
+const extractionResponse = z.object({
+  archivo: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+  formato: z.string().max(40), version: z.string().max(40),
+  campos: z.record(z.string(), z.object({ valor: extractedValue, confianza: z.number().min(0).max(1), fuente: z.string().max(40) })),
+  lineas: z.array(z.object({ cantidad: extractedValue.optional(), precio_unitario: extractedValue.optional(),
+    confianza: z.number().min(0).max(1).optional() })).default([]),
+  requiere_correccion_manual: z.array(z.string()).default([]),
+});
+export type InvoiceExtraction =
+  | { estado: "EXTRAIDA"; version: string; formato: string; sha256: string; requiere_correccion_manual: string[];
+      campos: Record<string, { valor: string | null; confianza: number; fuente: string }>;
+      linea_unica: { cantidad: string | null; precio_unitario: string | null; confianza: number } | null }
+  | { estado: "NO_DISPONIBLE"; motivo: string };
+export async function extractInvoice(file: { nombre_archivo: string; tipo_mime: string; contenido_base64: string }):
+  Promise<InvoiceExtraction> {
+  const base = modelBase();
+  if (!base) return { estado: "NO_DISPONIBLE", motivo: "SIN_SERVICIO" };
+  try {
+    const r = extractionResponse.parse(await call(`${base}/facturas/extraer`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(file) }));
+    const campos = Object.fromEntries(invoiceFields.filter(k => r.campos[k]).map(k => [k, r.campos[k]]));
+    const [line] = r.lineas.length === 1 ? r.lineas : [];
+    return { estado: "EXTRAIDA", version: r.version, formato: r.formato, sha256: r.archivo.sha256, campos,
+      requiere_correccion_manual: r.requiere_correccion_manual.slice(0, 20),
+      linea_unica: line ? { cantidad: line.cantidad ?? null, precio_unitario: line.precio_unitario ?? null,
+        confianza: line.confianza ?? 0 } : null };
+  } catch (e) {
+    return { estado: "NO_DISPONIBLE", motivo: reason(e) };
+  }
+}
+
 export async function evaluateModels(input: ModelInput): Promise<Models> {
   const base = modelBase();
   let result;

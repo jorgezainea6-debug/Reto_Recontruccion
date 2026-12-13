@@ -7,7 +7,7 @@ import { getCatalogs, getEquity, whoAmI } from "../src/server/services/catalogos
 import { reviewAlert, listAlerts } from "../src/server/services/revisiones";
 import { snapshot } from "../src/server/services/presupuesto";
 import { testPool, context, next, cmd, order, url } from "./budget-fixtures";
-import { eventsTable } from "../src/server/sync/sinks";
+import { eventSalt, eventsTable, pseudonymize } from "../src/server/sync/sinks";
 import { modelBase, ownVercelHost } from "../src/server/integrations/ml";
 
 vi.mock("server-only", () => ({}));
@@ -19,6 +19,20 @@ describe("Fase D: tabla de ingesta de ClickHouse", () => {
     expect(eventsTable("eventos_prueba")).toBe("eventos_prueba");
     for (const bad of ["escudo.raw", "x; DROP TABLE y", "Mayus", "1tabla"]) expect(() => eventsTable(bad)).toThrow();
     vi.unstubAllEnvs();
+  });
+
+  it("P2-08: los identificadores de usuario salen como huellas HMAC con sal, nunca en claro", () => {
+    const salt = "s".repeat(32), uuid = "296096df-24c8-523e-852e-ede9e17670e2";
+    const out = pseudonymize({ usuario_id: uuid, monto: "10.00", validado_por: uuid, usuario_registro: null,
+      valor_nuevo: { usuario_aprobador_id: uuid, estado: "VIGENTE" }, lista: [{ usuario_receptor_id: uuid }] }, salt) as Record<string, Record<string, unknown> & { usuario_huella: string }>;
+    expect(JSON.stringify(out)).not.toContain(uuid);
+    expect(out.usuario_huella).toMatch(/^[0-9a-f]{64}$/);
+    expect(out).toMatchObject({ monto: "10.00", validado_por_huella: out.usuario_huella, usuario_registro_huella: null,
+      valor_nuevo: { usuario_aprobador_huella: out.usuario_huella, estado: "VIGENTE" }, lista: [{ usuario_receptor_huella: out.usuario_huella }] });
+    expect((pseudonymize({ usuario_id: uuid }, "t".repeat(32)) as Record<string, string>).usuario_huella).not.toBe(out.usuario_huella);
+    expect(pseudonymize({ usuario_id: uuid }, null)).toEqual({ usuario_huella: null });
+    expect(eventSalt({ EVENTOS_SAL_USUARIOS: "corta" })).toBeNull();
+    expect(eventSalt({ EVENTOS_SAL_USUARIOS: salt })).toBe(salt);
   });
 });
 

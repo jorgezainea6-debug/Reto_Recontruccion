@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { D, type Context } from "./base";
 import { evaluateModels, fingerprint, type Models } from "../integrations/ml";
 
-export const enginePolicy = "motor-integrado-v1";
+// v2 (13/12/2026, P2-04 acordada con Persona 2): historial insuficiente con cupo progresivo → AVISO.
+export const enginePolicy = "motor-integrado-v2";
 type Runner = { query: (sql: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 type Request = { producto_id: string; proveedor_id: string; municipio_id: string; cantidad: string;
   precio_unitario: string; necesidad_id: string | null; emergencia_id: string };
@@ -34,9 +35,21 @@ export async function territorial(ctx: Context, p: Request) {
     cantidad_asignada_vigente: new D(n.asignada).toFixed(4), cantidad_solicitada: p.cantidad };
 }
 
+// P2-04. Un proveedor sin historial que se validó con cupo reducido por esa causa (cupo progresivo) ya tiene el
+// riesgo acotado por su cupo. Si la compra cumple las reglas presupuestales (incluido CUPO_PROVEEDOR_INSUFICIENTE),
+// el historial insuficiente es un aviso. En cualquier otro caso sigue en revisión humana.
+export type SupplierQuota = { historial_en_cupo: boolean };
+export async function supplierQuota(db: Runner, p: Request): Promise<SupplierQuota> {
+  const { rows: [r] } = await db.query(`SELECT coalesce(pe.evidencia_validacion->'motivos_cupo_reducido' ? 'HISTORIAL_INSUFICIENTE',
+    false) AS historial FROM escudo.proveedor_emergencia pe
+    WHERE pe.emergencia_id=$1 AND pe.proveedor_id=$2 AND pe.estado_validacion='VALIDADO'`, [p.emergencia_id, p.proveedor_id]);
+  return { historial_en_cupo: Boolean(r?.historial) };
+}
+
 export type Finding = { tipo: string; severidad: "BAJA" | "MEDIA" | "ALTA"; requiere_revision: boolean; detalle: object };
 // Decisión integrada después del presupuesto: los modelos y el territorio solo envían a revisión o avisan.
-export function findings(models: Models, area: Awaited<ReturnType<typeof territorial>>, p: Request): Finding[] {
+export function findings(models: Models, area: Awaited<ReturnType<typeof territorial>>, p: Request,
+  quota: SupplierQuota = { historial_en_cupo: false }): Finding[] {
   const out: Finding[] = [];
   const { precio, proveedor } = models;
   if (models.huella !== fingerprint(p)) out.push({ tipo: "MODELO_NO_DISPONIBLE", severidad: "MEDIA",
@@ -44,8 +57,12 @@ export function findings(models: Models, area: Awaited<ReturnType<typeof territo
   for (const [signal, kind] of [[precio, "precio"], [proveedor, "proveedor"]] as const) {
     if (signal.estado === "NO_DISPONIBLE") out.push({ tipo: "MODELO_NO_DISPONIBLE", severidad: "MEDIA",
       requiere_revision: true, detalle: { modelo: kind, senales: signal.senales } });
-    // Sin evidencia suficiente (precio o historial del proveedor) siempre hay revisión humana, aunque la
-    // política del modelo sugiera solo AVISO: la falta de evidencia nunca equivale a NORMAL (decisión de Persona 1, Fase D).
+    // Sin evidencia suficiente hay revisión humana: la falta de evidencia nunca equivale a NORMAL. Única excepción
+    // (P2-04): historial insuficiente del proveedor dentro de su cupo progresivo, que queda como aviso visible.
+    else if (kind === "proveedor" && signal.estado === "INSUFICIENTE" && quota.historial_en_cupo
+      && signal.senales.includes("HISTORIAL_INSUFICIENTE")) out.push({ tipo: "HISTORIAL_INSUFICIENTE_EN_CUPO",
+      severidad: "BAJA", requiere_revision: false, detalle: { modelo: kind, senales: signal.senales,
+        efecto_sugerido: signal.efecto, regla: "P2-04: cupo progresivo por historial insuficiente" } });
     else if (signal.estado === "INSUFICIENTE") out.push({ tipo: "EVIDENCIA_INSUFICIENTE", severidad: "MEDIA",
       requiere_revision: true, detalle: { modelo: kind, senales: signal.senales, efecto_sugerido: signal.efecto } });
   }

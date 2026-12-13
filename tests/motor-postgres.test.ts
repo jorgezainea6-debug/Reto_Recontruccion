@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
 import type { Pool, PoolClient } from "pg";
 import { demoId as id, emergencyId as e } from "../database/demo-ids";
-import { type Context } from "../src/server/services/base";
+import { D, type Context } from "../src/server/services/base";
 import { evaluate, reserve } from "../src/server/services/asignaciones";
 import { snapshot } from "../src/server/services/presupuesto";
 import { listAlerts, listReviews, reviewAlert } from "../src/server/services/revisiones";
@@ -132,6 +132,28 @@ describe.skipIf(!url)("Fase C: modelos, motor integrado y revisión humana", () 
     expect((await alertsOf(recent.solicitud_id as string)).map(a => a.tipo)).toEqual(["EVIDENCIA_INSUFICIENTE"]);
   });
 
+  it("P2-04: historial insuficiente dentro del cupo progresivo es aviso; fuera de él, revisión o bloqueo", async () => {
+    const recent = id("proveedor", 10);
+    // El proveedor se validó con cupo reducido por historial insuficiente (cupo progresivo de Persona 2).
+    await db.query(`UPDATE escudo.proveedor_emergencia SET evidencia_validacion=coalesce(evidencia_validacion,'{}')
+      || '{"cupo_reducido":true,"motivos_cupo_reducido":["HISTORIAL_INSUFICIENTE"]}' WHERE emergencia_id=$1 AND proveedor_id=$2`,
+    [e, recent]);
+    const r = await request({ proveedor_id: recent, cantidad: "1000" });
+    expect(r).toMatchObject({ estado: "ASIGNADA", riesgo_integral: "AVISO", version_politica: "motor-integrado-v2",
+      hallazgos: [{ tipo: "HISTORIAL_INSUFICIENTE_EN_CUPO", severidad: "BAJA", requiere_revision: false }] });
+    // La evidencia de precio insuficiente sigue en revisión aunque el proveedor esté dentro de su cupo.
+    const price = await request({ proveedor_id: recent, producto_id: id("producto", 8), cantidad: "100", precio_unitario: "4200" });
+    expect(price.estado).toBe("REVISION");
+    expect((await alertsOf(price.solicitud_id as string)).map(a => a.tipo))
+      .toEqual(["EVIDENCIA_INSUFICIENTE", "HISTORIAL_INSUFICIENTE_EN_CUPO"]);
+    // Una compra que no cabe en el cupo del proveedor se bloquea antes de los modelos.
+    const { rows: [q] } = await db.query(`SELECT cupo_disponible FROM escudo.v_cupo_proveedores
+      WHERE emergencia_id=$1 AND proveedor_id=$2`, [e, recent]);
+    const over = await request({ proveedor_id: recent, cantidad: "1", precio_unitario: new D(q.cupo_disponible).plus(1).toFixed(2) });
+    expect(over).toMatchObject({ estado: "BLOQUEADA" });
+    expect(over.motivos).toContain("CUPO_PROVEEDOR_INSUFICIENTE");
+  });
+
   it("38: nadie revisa su propia solicitud; el actor no revisa", async () => {
     const r = await request({ cantidad: "5000", precio_unitario: "2000" }, c);
     const [alert] = await alertsOf(r.solicitud_id as string);
@@ -148,7 +170,7 @@ describe.skipIf(!url)("Fase C: modelos, motor integrado y revisión humana", () 
     const { rows: [a] } = await db.query("SELECT usuario_aprobador_id FROM escudo.asignaciones WHERE solicitud_id=$1", [ok.solicitud_id]);
     expect(a.usuario_aprobador_id).toBe(id("usuario", 6));
     expect((await listReviews(reviewer, { emergencia_id: e, solicitud_id: ok.solicitud_id as string, limite: 10, desplazamiento: 0 })))
-      .toMatchObject([{ decision: "APROBAR", usuario_revisor: id("usuario", 6), version_politica: "motor-integrado-v1" }]);
+      .toMatchObject([{ decision: "APROBAR", usuario_revisor: id("usuario", 6), version_politica: "motor-integrado-v2" }]);
     // Segunda solicitud en revisión; otra reserva consume el saldo del rubro antes de la aprobación.
     const late = await request({ cantidad: "4000", precio_unitario: "2000" });
     await request({ cantidad: "1000", precio_unitario: "1500" });
