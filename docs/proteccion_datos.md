@@ -79,7 +79,7 @@ el proveedor nuevo recibe un cupo inicial reducido que crece con entregas valida
 |---|---|---|
 | Transacciones, auditoría, facturas y recibidos | Igual que el archivo contable y contractual de la entidad (mínimo 10 años, Código de Comercio art. 60 por analogía) | Control fiscal posterior |
 | Usuarios inactivos | Desactivar al terminar la emergencia; borrar o anonimizar tras el plazo de auditoría | Necesidad |
-| `raw_eventos_outbox` (payload completo) | 90 días (TTL), luego basta `processed_eventos_outbox` minimizado | Minimización |
+| `raw_eventos_outbox` (payload con huellas, sin `usuario_id`) | 90 días (TTL opcional), luego basta `processed_eventos_outbox` | Minimización |
 | Datos de demostración | Se borran al cerrar la demo (`es_demo`) | No son reales |
 
 ## 4. Derechos de los titulares
@@ -90,10 +90,10 @@ La supresión de datos personales **no** borra registros contables ni de auditor
 
 ## 5. Pendiente para producción
 
-1. **Minimizar en origen el sink del backend.**
-   - Hoy `raw_eventos_outbox` guarda el payload completo, incluido `usuario_id`.
-   - Propuesta: aplicar la misma minimización que `processed_eventos_outbox` en `src/server/sync/sinks.ts`, o dar a esa
-     tabla un TTL de 90 días y acceso solo al rol técnico.
+1. ~~Minimizar en origen el sink del backend~~ **Hecho** (P2-08, 2026-12-13). `src/server/sync/sinks.ts` reemplaza
+   cada identificador de usuario por una huella HMAC-SHA256 con la sal secreta `EVENTOS_SAL_USUARIOS`; sin sal, no
+   envía eventos. Verificado: ningún `usuario_id` en claro en `raw_eventos_outbox` ni en `processed_eventos_outbox`.
+   La sal es un secreto: en Vercel y en `.env.local`, nunca en el repositorio.
 2. **Guardar los soportes fuera de la base.**
    - Hoy los archivos están en `documentos.bytea`, lo cual sirve para la demo.
    - Para producción conviene almacenamiento privado de objetos con URL firmada de corta duración y cifrado del lado

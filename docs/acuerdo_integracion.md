@@ -155,8 +155,9 @@ python -m scripts.consumir_outbox --bucle 60       # copia minimizada + indicado
 python -m scripts.consumir_outbox --estado         # eventos del backend vs. minimizados y pendientes
 ```
 
-- **`OUTBOX_DATABASE_URL`:** basta un rol de **solo lectura** (`SELECT` en el esquema `escudo`); ya no hace falta
-  `UPDATE`.
+- **`OUTBOX_DATABASE_URL`:** rol de **solo lectura** `escudo_analitica`, con `SELECT` solo sobre las 14 tablas y
+  vistas que usa la analítica (sin `usuarios`, `documentos`, `auditoria` ni `outbox`). Plantilla probada:
+  [sql/neon/001_rol_analitica.sql](../sql/neon/001_rol_analitica.sql).
 - **ClickHouse compartido:** ambos procesos usan la misma base. Local:
   `CLICKHOUSE_URL=http://localhost:8123`, usuario `default`, contraseña `escudo_local`, base `escudo`.
 - **Idempotencia:** solo se copian los `event_id` que aún no están en `processed_eventos_outbox`, que además es
@@ -217,7 +218,7 @@ los modelos, el extractor y la analítica. El simulador `POST /api/py/asignacion
 - [x] Si la analítica no responde: `REVISION` con `origen = NO_EVALUADO` (Fase C).
 - [x] Integración por HTTP antes del bloqueo, con la variable `ML_API_URL` (Fase C).
 - [x] Unir `p2/cupo-progresivo` (sección 10). Falta que Persona 1 revise el resultado.
-- [ ] Minimizar el payload de `raw_eventos_outbox` o ponerle TTL (sección 6).
+- [x] Sin `usuario_id` en claro en `raw_eventos_outbox`: huella HMAC con sal `EVENTOS_SAL_USUARIOS` (P2-08, Persona 1).
 - [ ] UI y backend: mostrar los campos extraídos de la factura para corrección y guardar extracción y correcciones
   como evidencia (sección 9).
 - [ ] Configurar `ML_API_URL` en Vercel.
@@ -296,22 +297,25 @@ nombre pero con otro esquema (minimizado). En una base nueva, la que se creara p
 | `pytest` | **112/112**, sin omisiones porque el parquet existe en local; sin él se omiten 5, como documentó Persona 1 |
 | `npm run build` | Correcto |
 | `python -m scripts.aceptacion` (HTTP, modelos REAL v0.2.0) | **20/20** ([aceptacion.md](aceptacion.md)) |
-| `npm run sync:events` → `scripts.consumir_outbox` | 45/45 eventos. En raw, 45 con `usuario_id`; en la copia procesada, 0. Se generaron 132 indicadores de impacto y 2 ahorros con evidencia |
+| `npm run sync:events` → `scripts.consumir_outbox` | Todos los eventos copiados. Con P2-08, ni la tabla raw ni la procesada tienen `usuario_id` (43/43 con `usuario_huella`). Se generaron 132 indicadores de impacto y 2 ahorros con evidencia |
 
-**Ajuste por la regla nueva del motor.** En la Fase D, el historial insuficiente va siempre a REVISION. Por eso, en
-el criterio 4 la primera asignación al proveedor nuevo queda en REVISION y el REVISOR la aprueba antes de facturar.
-El cupo sube de $10 M a $14,6 M tras la entrega. La prueba de aceptación ya hace esa revisión.
+**Regla del motor para proveedores sin historial (P2-04, implementada por Persona 1 en `motor-integrado-v2`).**
+Si el proveedor se validó con cupo reducido por `HISTORIAL_INSUFICIENTE` y la compra cumple las reglas
+presupuestales, incluido el cupo, el historial insuficiente queda como **aviso** (`HISTORIAL_INSUFICIENTE_EN_CUPO`) y
+la asignación sigue. En cualquier otro caso va a revisión humana. Por eso el criterio 4 asigna directo y el cupo sube
+de $10 M a $14,6 M tras la entrega. Antes de `v2` pasaba por revisión, y la prueba de aceptación cubre ambos caminos.
 
 **Respuestas a `docs/ENTREGABLES_PERSONA_2.md`:**
 
 | ID | Respuesta |
 |---|---|
 | P2-02 | Confirmado `raw_eventos_outbox` con su DDL. Nuestra copia minimizada es `processed_eventos_outbox` |
-| P2-04 | **Pendiente de decisión del equipo.** La regla «historial insuficiente → REVISION» es coherente con la adenda §2: revisar no es excluir, y el cupo reducido limita la exposición. Pero en datos reales 10.572 de 12.447 proveedores no tienen historial, así que casi todo proveedor local pasaría por revisión. Propuesta de Persona 2 para producción: AVISO si el proveedor está VALIDADO documentalmente y la solicitud cabe en su cupo reducido; REVISION en otro caso |
+| P2-04 | **Hecho** (`motor-integrado-v2`). Historial insuficiente dentro del cupo progresivo → AVISO; en otro caso, REVISION. Persona 1 lo implementó con pruebas. Criterio 4: asignación directa |
 | P2-05 | Mapeo confirmado: ATENCION y MEDIO → AVISO; RIESGO_ALTO, CRITICO, ALTO y EVIDENCIA_INSUFICIENTE → REVISION (`config/policies.json`) |
-| P2-08 | La copia analítica ya está minimizada. Sigue pendiente quitar `usuario_id` en `raw_eventos_outbox` o ponerle TTL de 90 días |
+| P2-08 | **Hecho.** El sink reemplaza los identificadores de usuario por `usuario_huella` = HMAC-SHA256 con la sal `EVENTOS_SAL_USUARIOS` (32 caracteres o más; sin sal no envía). Verificado: 0 `usuario_id` en raw y en processed. Nuestro lector conserva esa huella |
 | P2-01 | **Hecho.** ClickHouse Cloud configurado y cargado, con los usuarios `escudo_carga`, `escudo_backend` y `escudo_lectura` ([clickhouse.md](clickhouse.md)). El host y las contraseñas se entregan por privado |
 | P2-10 | **Hecho.** Consultas para tableros y video en [clickhouse.md](clickhouse.md), probadas en Cloud con `escudo_lectura` |
 | P2-09 | «Servicios de transporte» no tiene precios unitarios comparables en TVEC: siempre EVIDENCIA_INSUFICIENTE (documentado en `config/homologacion_productos.json`) |
-| P2-03, P2-06 | Siguen abiertos. P2-06: el parquet contiene NIT y nombres reales y no se versiona; se regenera con `python -m scripts.entrenar_modelos` |
+| P2-03 | Listo para ejecutar cuando exista el Preview: `python -m scripts.probar_preview --base https://<preview>` prueba `/api/py/salud`, `/evaluar/precio` y `/facturas/extraer`, exige JSON (no la página HTML) y mide el arranque en frío contra 8 s. Validado en local |
+| P2-06 | Sigue abierto. P2-06: el parquet contiene NIT y nombres reales y no se versiona; se regenera con `python -m scripts.entrenar_modelos` |
 
